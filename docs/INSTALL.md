@@ -2,7 +2,7 @@
 
 适用：LiveContainer **3.8.0 及以上**（含 3.8.2 / 3.8.11 等 nightly），越狱无关的 JIT-Less / 侧载环境。
 
-产物：从 [Releases](https://github.com/Kan9e/LCGridLayout/releases) 下载 `LCGridLayout_v24.dylib`，SHA-256 `4e60db13e272f186e8d322103e9412d91a6f1bdac6af481e8235051bedc636ab`。
+产物：从 [Releases](https://github.com/Kan9e/LCGridLayout/releases) 下载 `LCGridLayout_v25.dylib`，或在 GitHub **Actions → Build LCGridLayout** 的运行页下载 Artifacts 里的 `LCGridLayout_v25.dylib`（CI 产物为 ad-hoc 签名，仍需在 LiveContainer 内重签）。
 
 ---
 
@@ -16,7 +16,7 @@
 ## 二、安装（4 步）
 
 1. **导入 dylib**
-   LiveContainer → **Tweaks** 标签 → 停在全局根目录（不要进某个应用专用子文件夹）→ 右上角 “Import Tweak” → 选带版本号的文件，例如 `LCGridLayout_v24.dylib`。**先删掉设备上旧的 `LCGridLayout*`**，多个副本会被同时加载。
+   LiveContainer → **Tweaks** 标签 → 停在全局根目录（不要进某个应用专用子文件夹）→ 右上角 “Import Tweak” → 选带版本号的文件，例如 `LCGridLayout_v25.dylib`。**先删掉设备上旧的 `LCGridLayout*`**，多个副本会被同时加载。
 
 2. **重签**
    停在 Tweaks 页 → 点签名按钮（`signature` 图标，文案是 “Sign”）。ad hoc 签名在设备上过不了校验，这一步必须做。
@@ -32,12 +32,15 @@
 
 - **网格 / 原生列表切换**：网格顶部左侧 “恢复原生”（带回退图标）回到原列表；原列表右下角 “返回网格” 再切回来。原列表里添加、管理、容器选择、隐藏应用解锁全部照旧。
 - **长按图标**（0.3 秒，带触感）：
-  - 按住后移动：直接拖动排序，松手即保存
+  - 按住后移动：直接拖动排序，松手即保存（“插件自定义排序”模式；跟随原生排序时拖动暂时关闭）
   - 按住后保持不动约 0.35 秒：不用松手，菜单自动从底部弹出；长按后快速松手也会弹出
     - **隐藏**：写入应用元数据后从网格消失（静默，无弹窗）；建议重启 LiveContainer 让原生列表同步
     - **卸载**（仅非共享应用）：确认后删除应用包，并询问是否同时删除数据容器；不可撤销
 - **解锁隐藏应用**：网格底部“共 N 个 App”连点 3 次 → 系统面容/密码认证 → 隐藏应用显示在末尾；重启 LiveContainer 自动上锁
-- **网格设置**：顶部右侧 “网格设置” → 4/5 列、显示/隐藏应用名称、顶部间距（紧凑/宽松）、选择/更换/移除背景、导出调试日志、恢复原生列表。设置存 `NSUserDefaults`，冷启动保留。
+- **排序方式**：“网格设置 → 排序”可在两种模式间切换：
+  - **跟随原生**：读取 LiveContainer 的 `LCAppSortType`，支持默认顺序、名称、名称倒序、最近启动、安装时间、原生自定义顺序；与原生列表保持一致，在原生列表改排序后切回网格或下拉刷新即可生效
+  - **插件自定义**：使用网格内拖动保存的顺序；未拖过的应用按名称排在后面
+- **网格设置**：顶部右侧 “网格设置” → 4/5 列、排序方式、显示/隐藏应用名称、顶部间距（紧凑/宽松）、选择/更换/移除背景、导出调试日志、恢复原生列表。设置存 `NSUserDefaults`，冷启动保留。
 - **自定义背景**：“网格设置 → 选择背景图片” → 系统相册选一张图 → 自动裁切填充并叠 35% 黑遮罩。图片存在 `Library/Application Support/LCGridLayout/background.jpg`（最长边压到 2200px），重启、切标签都保留；移除在 “网格设置 → 移除背景”。不需要相册权限，也不会把图片写进 LiveContainer 的应用目录。
 - **刷新**：下拉刷新会重扫应用目录；从原生列表切回网格也会自动刷新。
 - **搜索**：顶部搜索框按应用名过滤，清空即恢复。
@@ -77,7 +80,7 @@
 2. **暂停加载（保留文件）**：关掉 Settings → Developer Settings → “Load Tweaks to LiveContainer Itself”，重启 LiveContainer。
 3. **停用但保留文件**：把 `LCGridLayout.dylib` 改名成 `LCGridLayout.dylib.disabled`（TweakLoader 会跳过 `.disabled`），或干脆放回别处。
 4. **彻底删除**：Tweaks 页左滑删除该文件 → 重启；再删 `Library/Logs/LCGridLayout.log` 与 `Library/Application Support/LCGridLayout/`（后者只存自定义背景）。
-   `NSUserDefaults` 里只剩 `LCGridLayout.columns`、`LCGridLayout.showNames`、`LCGridLayout.nativeList` 三个键，无副作用，不影响 LiveContainer 本身。
+   `NSUserDefaults` 里只剩 `LCGridLayout.columns`、`LCGridLayout.showNames`、`LCGridLayout.nativeList`、`LCGridLayout.compactTop`、`LCGridLayout.order`、`LCGridLayout.sortMode` 等插件自有键，无副作用，不影响 LiveContainer 本身。
 
 全程不需要改 IPA、不需要重装 LiveContainer。LCFloatingMenu 的设置与文件不受影响。
 

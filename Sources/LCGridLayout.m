@@ -14,6 +14,11 @@ static NSString *const LGNames = @"LCGridLayout.showNames";
 static NSString *const LGNative = @"LCGridLayout.nativeList";
 static NSString *const LGCompactTop = @"LCGridLayout.compactTop";
 static NSString *const LGOrder = @"LCGridLayout.order";
+// "native" follows LiveContainer's own LCAppSortType / LCCustomSortOrder;
+// "plugin" uses the order saved by dragging icons in the grid.
+static NSString *const LGSortMode = @"LCGridLayout.sortMode";
+static NSString *const LGSortPlugin = @"plugin";
+static NSString *const LGSortNative = @"native";
 static CFTimeInterval LGStartTime;
 
 static id LGGet(id object, NSString *selector) {
@@ -112,11 +117,43 @@ static NSUserDefaults *LGAppGroupDefaults(void) {
     return [[NSUserDefaults alloc] initWithSuiteName:groupID];
 }
 
+// LCUtils.appGroupUserDefault falls back to standard defaults when the app
+// group is unavailable; read through the same fallback.
+static NSUserDefaults *LGNativeDefaults(void) {
+    return LGAppGroupDefaults() ?: NSUserDefaults.standardUserDefaults;
+}
+
+static BOOL LGFollowNativeSort(void) {
+    NSString *mode = [NSUserDefaults.standardUserDefaults stringForKey:LGSortMode];
+    return [mode isEqualToString:LGSortNative];
+}
+
+static NSString *LGNativeSortType(void) {
+    NSString *type = [LGNativeDefaults() stringForKey:@"LCAppSortType"];
+    return [type isKindOfClass:NSString.class] && type.length ? type : @"default";
+}
+
+static NSString *LGNativeSortTypeName(void) {
+    NSDictionary<NSString *, NSString *> *names = @{
+        @"default": @"默认顺序",
+        @"alphabetical": @"名称",
+        @"reverse_alphabetical": @"名称倒序",
+        @"last_launched": @"最近启动",
+        @"installationDate": @"安装时间",
+        @"custom": @"原生自定义"
+    };
+    NSString *type = LGNativeSortType();
+    return names[type] ?: type;
+}
+
 @interface LGEntry : NSObject
 @property(nonatomic, strong) NSURL *url;
 @property(nonatomic, copy) NSString *name;
 @property(nonatomic, copy) NSString *folder;
 @property(nonatomic, copy) NSString *bundleId;
+@property(nonatomic, strong) NSDate *lastLaunched;
+@property(nonatomic, strong) NSDate *installationDate;
+@property(nonatomic) NSUInteger sourceIndex;
 @property(nonatomic) BOOL locked;
 @property(nonatomic) BOOL shared;
 @property(nonatomic) BOOL hidden;
@@ -125,6 +162,49 @@ static NSUserDefaults *LGAppGroupDefaults(void) {
 @end
 
 static NSUInteger LGCountHidden, LGCountAmbiguous, LGCountDamaged;
+
+static NSString *LGNativeSortIdentifier(LGEntry *entry) {
+    return entry.bundleId.length ? [NSString stringWithFormat:@"%@:%@", entry.bundleId, entry.folder] : nil;
+}
+
+// Mirrors LCAppSortManager in LiveContainer 3.8.x. Hidden apps are kept in a
+// separate native array, so the grid always groups them after visible apps.
+static NSComparisonResult LGCompareNativeEntry(LGEntry *a, LGEntry *b, NSString *sortType,
+                                               NSDictionary<NSString *, NSNumber *> *customRank) {
+    if ([sortType isEqualToString:@"alphabetical"]) {
+        return [a.name localizedStandardCompare:b.name];
+    }
+    if ([sortType isEqualToString:@"reverse_alphabetical"]) {
+        return [b.name localizedStandardCompare:a.name];
+    }
+    if ([sortType isEqualToString:@"last_launched"] || [sortType isEqualToString:@"installationDate"]) {
+        NSDate *dateA = [sortType isEqualToString:@"last_launched"] ? a.lastLaunched : a.installationDate;
+        NSDate *dateB = [sortType isEqualToString:@"last_launched"] ? b.lastLaunched : b.installationDate;
+        if (dateA && dateB) {
+            NSComparisonResult result = [dateB compare:dateA];  // newest first
+            if (result != NSOrderedSame) return result;
+        } else if (dateA) {
+            return NSOrderedAscending;
+        } else if (dateB) {
+            return NSOrderedDescending;
+        }
+        return a.sourceIndex < b.sourceIndex ? NSOrderedAscending : NSOrderedDescending;
+    }
+    if ([sortType isEqualToString:@"custom"]) {
+        NSString *identifierA = LGNativeSortIdentifier(a), *identifierB = LGNativeSortIdentifier(b);
+        NSNumber *rankA = identifierA ? customRank[identifierA] : nil;
+        NSNumber *rankB = identifierB ? customRank[identifierB] : nil;
+        if (rankA && rankB && ![rankA isEqualToNumber:rankB]) {
+            return rankA.integerValue < rankB.integerValue ? NSOrderedAscending : NSOrderedDescending;
+        }
+        if (rankA) return NSOrderedAscending;
+        if (rankB) return NSOrderedDescending;
+        return [a.name localizedStandardCompare:b.name];
+    }
+    // "default" keeps the host's directory enumeration order.
+    if (a.sourceIndex == b.sourceIndex) return NSOrderedSame;
+    return a.sourceIndex < b.sourceIndex ? NSOrderedAscending : NSOrderedDescending;
+}
 
 static NSArray<LGEntry *> *LGReadApps(BOOL includeHidden) {
     NSFileManager *fm = NSFileManager.defaultManager;
@@ -161,6 +241,15 @@ static NSArray<LGEntry *> *LGReadApps(BOOL includeHidden) {
             entry.url = url;
             entry.folder = url.lastPathComponent;
             entry.bundleId = info[@"CFBundleIdentifier"];
+            // LCAppInfo reports LCOrignalBundleIdentifier when the guest bundle id
+            // is masked, and native custom sort keys use that same value.
+            NSString *originalBundleId = meta[@"LCOrignalBundleIdentifier"];
+            if ([meta[@"doUseLCBundleId"] boolValue] && [originalBundleId isKindOfClass:NSString.class] && originalBundleId.length) {
+                entry.bundleId = originalBundleId;
+            }
+            entry.lastLaunched = [meta[@"lastLaunched"] isKindOfClass:NSDate.class] ? meta[@"lastLaunched"] : nil;
+            entry.installationDate = [meta[@"installationDate"] isKindOfClass:NSDate.class] ? meta[@"installationDate"] : nil;
+            entry.sourceIndex = result.count;
             entry.shared = shared;
             entry.hidden = (state == LGEntryStateHidden);
             entry.locked = [meta[@"isLocked"] boolValue];
@@ -176,6 +265,21 @@ static NSArray<LGEntry *> *LGReadApps(BOOL includeHidden) {
         return ![ambiguousFolders containsObject:entry.folder];
     }]];
     LGCountAmbiguous = beforeFilter - result.count;
+    if (LGFollowNativeSort()) {
+        NSString *sortType = LGNativeSortType();
+        NSArray<NSString *> *customOrder = [LGNativeDefaults() arrayForKey:@"LCCustomSortOrder"];
+        NSMutableDictionary<NSString *, NSNumber *> *customRank = [NSMutableDictionary new];
+        for (NSString *identifier in customOrder) {
+            if ([identifier isKindOfClass:NSString.class] && identifier.length && !customRank[identifier]) {
+                customRank[identifier] = @(customRank.count);
+            }
+        }
+        [result sortUsingComparator:^NSComparisonResult(LGEntry *a, LGEntry *b) {
+            if (a.hidden != b.hidden) return a.hidden ? NSOrderedDescending : NSOrderedAscending;
+            return LGCompareNativeEntry(a, b, sortType, customRank);
+        }];
+        return result;
+    }
     NSArray<NSString *> *savedOrder = [NSUserDefaults.standardUserDefaults arrayForKey:LGOrder];
     NSMutableDictionary<NSString *, NSNumber *> *rank = [NSMutableDictionary new];
     for (NSString *folder in savedOrder) {
@@ -491,9 +595,10 @@ static void LGCollectSearchFields(UIView *view, UIView *skip, NSMutableArray<NSV
     // tab switch, which is what made returning to this page stall for ~1s.
     [self filter];
     [self.collection.refreshControl endRefreshing];
-    LGLog([NSString stringWithFormat:@"Loaded %lu app(s); skipped hidden=%lu ambiguous=%lu damaged=%lu",
+    NSString *sort = LGFollowNativeSort() ? [NSString stringWithFormat:@"native(%@)", LGNativeSortType()] : @"plugin";
+    LGLog([NSString stringWithFormat:@"Loaded %lu app(s); skipped hidden=%lu ambiguous=%lu damaged=%lu sort=%@",
            (unsigned long)self.entries.count, (unsigned long)LGCountHidden,
-           (unsigned long)LGCountAmbiguous, (unsigned long)LGCountDamaged]);
+           (unsigned long)LGCountAmbiguous, (unsigned long)LGCountDamaged, sort]);
 }
 - (void)filter {
     NSString *query = self.search.text ?: @"";
@@ -716,6 +821,9 @@ static void LGCollectSearchFields(UIView *view, UIView *skip, NSMutableArray<NSV
             if (!self.moved && sqrt(dx * dx + dy * dy) > 6) {
                 self.moved = YES;
                 self.menuToken++;  // cancels the pending menu
+                // In native sort mode the grid order belongs to LiveContainer;
+                // dragging would be overwritten on the next refresh.
+                if (LGFollowNativeSort()) break;
                 self.draggingCell = YES;
                 [self.collection beginInteractiveMovementForItemAtIndexPath:self.pressIndexPath];
                 UIImpactFeedbackGenerator *dragHaptic = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
@@ -876,20 +984,20 @@ static void LGCollectSearchFields(UIView *view, UIView *skip, NSMutableArray<NSV
     [[NSUserDefaults standardUserDefaults] setObject:folders forKey:LGOrder];
     // Mirror into LiveContainer's custom-sort store only when the user already
     // selected custom sorting there, so the native list never changes mode itself.
-    NSUserDefaults *group = LGAppGroupDefaults();
-    if (group && [[group stringForKey:@"LCAppSortType"] isEqualToString:@"custom"]) {
+    NSUserDefaults *nativeDefaults = LGNativeDefaults();
+    if ([[nativeDefaults stringForKey:@"LCAppSortType"] isEqualToString:@"custom"]) {
         NSMutableArray<NSString *> *nativeOrder = [NSMutableArray new];
         for (LGEntry *entry in self.filtered) {
             if (entry.bundleId.length) [nativeOrder addObject:[NSString stringWithFormat:@"%@:%@", entry.bundleId, entry.folder]];
         }
-        [group setObject:nativeOrder forKey:@"LCCustomSortOrder"];
+        [nativeDefaults setObject:nativeOrder forKey:@"LCCustomSortOrder"];
     }
 }
 - (BOOL)collectionView:(UICollectionView *)collectionView canMoveItemAtIndexPath:(NSIndexPath *)indexPath {
-    return self.search.text.length == 0;
+    return self.search.text.length == 0 && !LGFollowNativeSort();
 }
 - (void)collectionView:(UICollectionView *)collectionView moveItemAtIndexPath:(NSIndexPath *)sourceIndexPath toIndexPath:(NSIndexPath *)destinationIndexPath {
-    if (self.search.text.length) return;
+    if (self.search.text.length || LGFollowNativeSort()) return;
     NSMutableArray<LGEntry *> *items = [self.filtered mutableCopy];
     if ((NSUInteger)sourceIndexPath.item >= items.count) return;
     LGEntry *entry = items[sourceIndexPath.item];
@@ -958,6 +1066,14 @@ static void LGCollectSearchFields(UIView *view, UIView *skip, NSMutableArray<NSV
             [self.collection reloadData];
         }]];
     }
+    BOOL followNative = LGFollowNativeSort();
+    NSString *sortTitle = followNative
+        ? [NSString stringWithFormat:@"排序：跟随原生 · %@（点此改为插件自定义）", LGNativeSortTypeName()]
+        : @"排序：插件自定义（点此改为跟随原生）";
+    [sheet addAction:[UIAlertAction actionWithTitle:sortTitle style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        [NSUserDefaults.standardUserDefaults setObject:(followNative ? LGSortPlugin : LGSortNative) forKey:LGSortMode];
+        [self refresh];
+    }]];
     BOOL names = [NSUserDefaults.standardUserDefaults boolForKey:LGNames];
     [sheet addAction:[UIAlertAction actionWithTitle:names ? @"隐藏应用名称" : @"显示应用名称" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         [NSUserDefaults.standardUserDefaults setBool:!names forKey:LGNames];
@@ -1136,7 +1252,7 @@ __attribute__((constructor)) static void LGInitialize(void) {
         dispatch_async(dispatch_get_main_queue(), ^{
             LGOverlays = [NSHashTable weakObjectsHashTable];
             LGStartTime = CFAbsoluteTimeGetCurrent();
-            [NSUserDefaults.standardUserDefaults registerDefaults:@{LGColumns:@4, LGNames:@YES, LGNative:@NO, LGCompactTop:@YES}];
+            [NSUserDefaults.standardUserDefaults registerDefaults:@{LGColumns:@4, LGNames:@YES, LGNative:@NO, LGCompactTop:@YES, LGSortMode:LGSortPlugin}];
             LGLog([NSString stringWithFormat:@"Host gate passed: LiveContainer %@ (>= 3.8.0); %@ loaded; no method hooks installed", LGDetectedVersion ?: @"?", LGLoadedName()]);
             // Public UI containment and a low-frequency foreground discovery timer.
             // No swizzling, substrate hooks, key window replacement or gesture hooks.

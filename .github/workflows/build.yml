@@ -1,0 +1,62 @@
+name: Build LCGridLayout
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          DEVELOPER_DIR="$(xcode-select -p)"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Read version
+        id: version
+        run: echo "value=$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_OUTPUT"
+
+      - name: Build and verify
+        run: bash scripts/build.sh
+
+      - name: Upload dylib
+        uses: actions/upload-artifact@v4
+        with:
+          name: LCGridLayout_v${{ steps.version.outputs.value }}
+          path: dist/LCGridLayout_v${{ steps.version.outputs.value }}.dylib
+          if-no-files-found: error
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-v${{ steps.version.outputs.value }}
+          path: logs/build.log
+          if-no-files-found: ignore
+
+      - name: Summary
+        run: |
+          DYLIB="dist/LCGridLayout_v${{ steps.version.outputs.value }}.dylib"
+          SHA256="$(shasum -a 256 "$DYLIB" | awk '{print $1}')"
+          {
+            echo "### LCGridLayout v${{ steps.version.outputs.value }}"
+            echo ""
+            echo "- File: \`$(basename "$DYLIB")\`"
+            echo "- SHA-256: \`$SHA256\`"
+            echo "- Signature: ad-hoc (re-sign with the current certificate in LiveContainer)"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -7,16 +7,17 @@
 ## 功能
 
 - 4 / 5 列切换，图标名称可显示或隐藏
+- **排序方式可选**：跟随 LiveContainer 原生排序（默认顺序 / 名称 / 名称倒序 / 最近启动 / 安装时间 / 原生自定义顺序），或使用插件自己的拖动顺序
 - 搜索应用、下拉刷新
 - **长按图标**（0.3 秒，带触感）：
-  - 按住后**移动** → 直接拖动排序，松手保存；顺序会持久化，原生列表若已选自定义排序也会同步
+  - 按住后**移动** → 直接拖动排序，松手保存；顺序会持久化，原生列表若已选自定义排序也会同步（仅“插件自定义排序”模式）
   - 按住后**保持不动约 0.35 秒** → 不用松手，菜单就会弹出（隐藏 / 卸载）
   - 长按后**很快松手** → 同样弹出菜单
 - **底部计数条**：显示“共 N 个 App”；连续点 3 次（与原生一致）并通过面容/密码认证后，隐藏应用会出现在网格末尾，重启 LiveContainer 自动上锁
 - 加锁应用显示锁标，点按后仍由 LiveContainer 弹原生解锁
 - 自定义背景：从系统相册选图（`PHPicker`，不需要相册权限），最长边压到 2200px 的 JPEG 存在插件自己的目录，重启保留，可随时移除
 - 顶部“恢复原生”（带回退图标）一键回到原生列表
-- “网格设置”里可切换列数、名称显隐、顶部间距（紧凑 / 宽松）、更换或移除背景、导出调试日志
+- “网格设置”里可切换列数、排序方式、名称显隐、顶部间距（紧凑 / 宽松）、更换或移除背景、导出调试日志
 - 图标点击走 `livecontainer-launch?bundle-name=<文件夹名>`，加锁、JIT、容器选择仍由 LiveContainer 原生逻辑处理
 
 ## 环境要求
@@ -27,7 +28,7 @@
 
 ## 安装（摘要）
 
-1. LiveContainer → **Tweaks** → 全局根目录 → **Import Tweak** 导入 `LCGridLayout_v24.dylib`
+1. LiveContainer → **Tweaks** → 全局根目录 → **Import Tweak** 导入 `LCGridLayout_v25.dylib`
 2. 点 Tweaks 页的签名按钮，用当前证书重签
 3. Settings 底部连点版本号 5 次 → Developer Settings → 打开 **Load Tweaks to LiveContainer Itself**
 4. 完全退出 LiveContainer，重新打开
@@ -49,19 +50,24 @@
 - **不 hook**：不 swizzle 任何方法，不抢 key window，不挂手势，因此能和 LCFloatingMenu 这类插件共存。
 - **发现宿主**：启动后前 1.2 秒按 30ms、之后按 0.1 秒轮询；启动动画期间（前台非活跃）就开始挂载，导航标题还没写入时也接受宿主页。
 - **图标**：首帧直接读 `.app` 内的 `AppIcon*.png`，之后用宿主自己的 `generateIconForBundleURL:style:hasBorder:` 逐个替换为主题图标，不阻塞主线程。
+- **排序**：跟随原生时读取 app group 里的 `LCAppSortType` / `LCCustomSortOrder`，按 LiveContainer `LCAppSortManager` 的规则计算；插件模式使用自己保存的 `LCGridLayout.order`。
 - **日志**：`Library/Logs/LCGridLayout.log`，上限 128 KB，超出重写；设置里可一键导出。
 
 ## 当前状态
 
 - v9 已在 LiveContainer 3.8.0 / iPhone（iOS 26）实测：冷启动挂载约 28–34 ms、切标签无闪烁、自定义背景持久化、图标启动正常
-- v10 起版本门禁改为「>= 3.8.0」；v11 增长按菜单与拖动排序，v12 加隐藏应用解锁，待真机验证
+- v10 起版本门禁改为「>= 3.8.0」；v11 增长按菜单与拖动排序，v12 加隐藏应用解锁，v25 加原生 / 插件排序切换，均待真机验证
 - 未验证：iPad / 横屏、多任务并发、其他 iOS 版本、LiveContainer 3.8.0 之外的其他版本
 
 ## 构建
 
+本地构建：
+
 ```bash
 bash scripts/build.sh    # 产物 dist/LCGridLayout_v<N>.dylib，完整日志 logs/build.log
 ```
+
+也可以直接用 GitHub Actions：推送到 `main`、打 `v*` 标签或手动触发 **Build LCGridLayout** workflow，macOS runner 会执行同一个 `scripts/build.sh`，并在运行页的 **Artifacts** 里提供 `LCGridLayout_v<N>.dylib` 和构建日志。CI 产物是 ad-hoc 签名，装进 LiveContainer 前仍需用当前证书重签。
 
 脚本要求完整 Xcode（`/Applications/Xcode.app`）及其 iPhoneOS SDK，只在编译、签名校验、Mach-O 平台/架构/依赖检查全部通过后才复制产物；任一步失败即退出。
 
@@ -82,7 +88,8 @@ Host gate passed: LiveContainer 3.8.11 (>= 3.8.0); LCGridLayout_v10.dylib loaded
 - ad hoc 签名无效，必须在 LiveContainer 内用当前证书重签
 - iPad / 横屏下 4–5 列会明显留白（单元格宽度按屏宽均分）
 - `builtinSideStore` 这类虚拟应用没有 `.app` 文件夹，不会出现在网格
-- 网格按名称排序，不复用原生列表的自定义排序
+- 跟随原生排序时，网格会按 LiveContainer 的 `LCAppSortType` 重新排序，因此不能在网格里拖动；要拖动请先切到“插件自定义排序”
+- 原生“最近启动 / 安装时间”依赖 `LCAppInfo.plist` 里的时间字段，没有记录的应用会排在后面
 - 自定义背景固定叠 35% 黑色遮罩，暂不提供透明度调节
 - 隐藏 / 卸载是直接改文件，LiveContainer 的内存模型不会立刻更新；操作后建议完全退出重开一次
 - 卸载不会清理钥匙串里的旧条目（原生卸载会，我们无法调用该 Swift 接口）
@@ -94,6 +101,7 @@ Host gate passed: LiveContainer 3.8.11 (>= 3.8.0); LCGridLayout_v10.dylib loaded
 
 - **0.0.6**：修复冷启动时网格图标先出现原图、再切换主题图的问题。深浅色图标各自缓存，首次加载可能短暂占位。 [下载 0.0.6](https://github.com/Kan9e/LCGridLayout/releases/tag/v0.0.6)
 - **0.0.5**：新增左右多空间，主空间两侧各最多两页。长按图标可拖到边缘跨页，空的附加空间会自动清理。搜索可跨页，冷启动回主空间。
+- **v25**：新增“排序方式”设置，可在“跟随原生”（默认顺序 / 名称 / 倒序 / 最近启动 / 安装时间 / 原生自定义顺序）和“插件自定义”之间切换；跟随原生时网格与原生列表保持一致，拖动排序暂时关闭。
 - **v23–v24**：识别宿主的原生搜索框，并将输入同步到网格筛选。
 - **v20–v22**：隐藏应用静默生效，调整长按菜单位置，修复解锁后无法启动的问题。
 - **v16–v19**：长按移动即可拖动，停留则弹出菜单，并缩短识别和等待时间。
@@ -111,6 +119,7 @@ scripts/build.sh            构建 + 校验 + 复制产物
 scripts/verify_macho.py     Mach-O 平台/架构/依赖校验
 docs/INSTALL.md             安装、使用、排错、回退与删除
 docs/TESTING.md             真机验收清单
+.github/workflows/build.yml GitHub Actions 构建与产物上传
 VERSION                     当前版本序号（决定产物文件名）
 ```
 
