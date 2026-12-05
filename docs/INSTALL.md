@@ -1,95 +1,68 @@
-# LCGridLayout 安装与使用
+# LCGridLayout 0.0.7 安装与使用
 
-适用：LiveContainer **3.8.0 及以上**（含 3.8.2 / 3.8.11 等 nightly），越狱无关的 JIT-Less / 侧载环境。
+本版本基于 vaeann v0.0.2-beta02，安装文件和 SHA-256 见 [GitHub Release](https://github.com/Kan9e/LCGridLayout/releases/tag/v0.0.7)。
 
-产物：从 [Releases](https://github.com/Kan9e/LCGridLayout/releases) 下载 `LCGridLayout_v25.dylib`，或在 GitHub **Actions → Build LCGridLayout** 的运行页下载 Artifacts 里的 `LCGridLayout_v25.dylib`（CI 产物为 ad-hoc 签名，仍需在 LiveContainer 内重签）。
+## 安装
 
----
+1. 确认 LiveContainer 版本 >= 3.8.0、iOS >= 15、arm64，并已导入用于模块签名的证书。
+2. 在全局 Tweaks 根目录移除旧的 `LCGridLayout*`，只保留一个版本。
+3. 导入 `dist/LCGridLayout_v0.0.7.dylib`，在 LC 内使用当前证书重签。构建时的 ad hoc 签名不能替代这一步。
+4. 开启 Settings → Developer Settings → Load Tweaks to LiveContainer Itself。若开发设置未显示，按宿主操作连点版本号开启。
+5. 完全退出 LC，再打开，默认应进入网格。旧版本保存的原生模式不再恢复。
 
-## 一、装之前先确认
+沿用宿主加载器的限制：部分 LC 3.8.x 在全局 Tweaks 条目 <= 1 且无应用专用文件夹时不加载。保留原有其他插件即可；不要通过复制两份 LCGridLayout 解决。
 
-1. LiveContainer 版本是 **3.8.0**。插件的宿主门禁写死了 `CFBundleShortVersionString == 3.8.0`，其他版本会直接退出（这是故意的，避免在不认识的 UI 上乱盖）。
-2. 已导入 JIT-Less 证书（Settings → 证书相关项），否则 Tweaks 页不会出现签名按钮，dylib 重签不了。
-3. 全局 Tweaks 文件夹里**至少有两个条目**。LiveContainer 3.8.0 的 `TweakLoader` 在“全局条目 ≤ 1 且没有应用专用文件夹”时会直接 return，什么都不加载——这是上游行为，不是你装错了。保留原有的 LCFloatingMenu 就能满足。
-4. 如果之前装过旧版 LCGridLayout，先在 Tweaks 页删掉，避免两个副本都被 dlopen。
+## 多空间使用（0.0.5）
 
-## 二、安装（4 步）
+1. 初次升级后应用仍在主空间，保留原有顺序；主空间左右各可扩展两页。
+2. 长按图标后移动，拖到屏幕左/右边缘停留约 0.55 秒，自动翻页。最外侧有空余名额时自动创建空间，最多 5 页；继续停留可继续翻页。
+3. 松手保存位置。把附加空间的最后一个应用移走后，该空间会删除；主空间可以为空，仍保留。仅被隐藏的应用仍占有空间，不会因上锁而丢失布局。
+4. 普通左右滑动翻页，底部房屋标记主空间，圆点也可点选。每个空间内部可以上下滚动，拖动靠近上下边缘会自动滚动。
+5. 搜索跨所有空间，但只显示当前允许查看的应用；搜索结果不可拖动。清空搜索回原空间。冷启动回主空间，新安装的应用默认加入主空间。
+6. 拖动中切后台/标签/原生模式、改变布局尺寸，或松手到网格外，会取消本次移动并恢复原布局。没有在拖动中途删除空页，避免手指下的页码变化。
 
-1. **导入 dylib**
-   LiveContainer → **Tweaks** 标签 → 停在全局根目录（不要进某个应用专用子文件夹）→ 右上角 “Import Tweak” → 选带版本号的文件，例如 `LCGridLayout_v25.dylib`。**先删掉设备上旧的 `LCGridLayout*`**，多个副本会被同时加载。
+## 排序方式（0.0.7）
 
-2. **重签**
-   停在 Tweaks 页 → 点签名按钮（`signature` 图标，文案是 “Sign”）。ad hoc 签名在设备上过不了校验，这一步必须做。
+1. 长按网格空白或右下角按钮打开设置，在「排序」中选择「插件拖动」或「跟随原生」。默认是「插件拖动」，与旧版的拖动顺序一致。
+2. 「跟随原生」会读取 LiveContainer 当前的排序设置：默认顺序、名称、名称倒序、最近启动、安装时间、原生自定义。排序只改变每个空间内部的应用顺序，不会把应用搬到其他空间。
+3. 跟随原生时网格内不能拖动图标；长按菜单仍可改名、换图标、隐藏或卸载。插件自己的拖动顺序会保留，切回「插件拖动」后恢复。
+4. 原生自定义排序按 LC 的 `bundleId:folder` 读取，兼容「Use LC Bundle ID」。在 LC 原生排序菜单中修改后，回到网格或下拉刷新即可看到新顺序。
+5. 原生已选 custom 且使用「插件拖动」时，网格拖动仍会像旧版一样把从左到右的扁平顺序写回 `LCCustomSortOrder`；「跟随原生」不会改写原生排序。
 
-3. **打开宿主注入**
-   Settings → 滚到底部 → 连续点击版本号文字 **5 次** → 出现 “Developer Settings” → 打开 **“Load Tweaks to LiveContainer Itself”**。
+## 启动图标（0.0.6）
 
-4. **重启并验证**
-   从多任务里完全划掉 LiveContainer，重新打开。
-   看到 “我的应用” 页变成图标网格即成功；如果没变，看下面第四节。
+首次升级没有最终图缓存，可能短暂看到中性占位，再逐个出现图标。正常加载完成后再次彻底退出、重开，同一外观直接显示缓存的最终图；不再先显示原始 PNG 然后变色。首次切到另一外观、应用更新、LC/iOS 更新或系统清理缓存后可能需要重新生成。
 
-## 三、怎么用
+缓存只在插件自己的 `Library/Caches/LCGridLayout/RenderedIcons-v1/`，不会覆盖 LC 原图缓存或自定义图。深浅色分开保存；换图和恢复会自动选择新键。若图标持续不出现，先下拉刷新，再导出日志检查 `Final icon unavailable` / `Rendered icon cache`；生成失败时保留现有图或占位。
 
-- **网格 / 原生列表切换**：网格顶部左侧 “恢复原生”（带回退图标）回到原列表；原列表右下角 “返回网格” 再切回来。原列表里添加、管理、容器选择、隐藏应用解锁全部照旧。
-- **长按图标**（0.3 秒，带触感）：
-  - 按住后移动：直接拖动排序，松手即保存（“插件自定义排序”模式；跟随原生排序时拖动暂时关闭）
-  - 按住后保持不动约 0.35 秒：不用松手，菜单自动从底部弹出；长按后快速松手也会弹出
-    - **隐藏**：写入应用元数据后从网格消失（静默，无弹窗）；建议重启 LiveContainer 让原生列表同步
-    - **卸载**（仅非共享应用）：确认后删除应用包，并询问是否同时删除数据容器；不可撤销
-- **解锁隐藏应用**：网格底部“共 N 个 App”连点 3 次 → 系统面容/密码认证 → 隐藏应用显示在末尾；重启 LiveContainer 自动上锁
-- **排序方式**：“网格设置 → 排序”可在两种模式间切换：
-  - **跟随原生**：读取 LiveContainer 的 `LCAppSortType`，支持默认顺序、名称、名称倒序、最近启动、安装时间、原生自定义顺序；与原生列表保持一致，在原生列表改排序后切回网格或下拉刷新即可生效
-  - **插件自定义**：使用网格内拖动保存的顺序；未拖过的应用按名称排在后面
-- **网格设置**：顶部右侧 “网格设置” → 4/5 列、排序方式、显示/隐藏应用名称、顶部间距（紧凑/宽松）、选择/更换/移除背景、导出调试日志、恢复原生列表。设置存 `NSUserDefaults`，冷启动保留。
-- **自定义背景**：“网格设置 → 选择背景图片” → 系统相册选一张图 → 自动裁切填充并叠 35% 黑遮罩。图片存在 `Library/Application Support/LCGridLayout/background.jpg`（最长边压到 2200px），重启、切标签都保留；移除在 “网格设置 → 移除背景”。不需要相册权限，也不会把图片写进 LiveContainer 的应用目录。
-- **刷新**：下拉刷新会重扫应用目录；从原生列表切回网格也会自动刷新。
-- **搜索**：顶部搜索框按应用名过滤，清空即恢复。
-- **加锁应用**：图标右下角有锁标，点按后仍由 LiveContainer 弹解锁流程。
-- **失败反馈**：缺少 URL scheme 或系统拒绝启动时，会弹 “无法启动” 提示，不再静默无反应。
+## 使用
 
-## 四、排错
+- 点击右下角按钮切换原生/网格；长按按钮打开设置。
+- 图标大小滑条为 75%–125%，正中 100% 默认；默认手机 64pt、iPad 76pt，窄屏或五列时受单元格宽度限制。拖动滑条实时预览并保存。
+- 外观三选一：跟随系统、保留白天、保留夜间。作用范围是网格和插件的设置、菜单、图片选择等界面，原生列表保持宿主外观。
+- 底部「共 N 个 App」连续点击三次，相邻点击间隔不超过 0.65 秒，进入系统认证。取消或失败后可重试；成功后当前进程内保持解锁，彻底退出后重新上锁。VoiceOver 可用该按钮的「解锁隐藏应用」自定义操作。
+- 长按图标 → 修改名称；同步网格与原生列表。网格搜索可用原名或新名，原生搜索使用新名。名称须为 1–80 个 UTF-16 单位的单行文字，不能包含 &、#、%、?、=（兼容原生 JIT URL）。
+- 长按图标 → 更换图标 → 相册选择图片；自动居中裁切为正方形。取消不改变原图标。
+- 有定制时，菜单提供分别恢复原名称、原图标；恢复其中一项不会清除另一项。
+- 打开图标菜单、成功开始拖动、长按打开设置会请求短震。设置里的「测试短震」走同一条路径，「系统触感」用于独立对比；失败时导出日志。没有触觉硬件的设备不会因此产生物理振动。
+- 搜索展开、排序方式、隐藏/卸载、背景与微珠联动沿用分支行为。共享应用不提供卸载；隐藏或卸载后建议重启 LC 刷新原生模型。
 
-拿到日志的三种方式：
+空间布局保存在 `LCGridLayout.spaces`，排序方式保存在 `LCGridLayout.sortMode`，不修改应用包。原生列表没有空间概念；仅当原生已选 custom 排序且使用「插件拖动」时，沿用原逻辑同步从左到右的应用顺序。
 
-- **最简单（插件已加载时）**：网格 → “网格设置” → “导出调试日志” → 系统分享面板里选 AirDrop（发到 Mac）或“存储到文件”。
-- **插件没加载、进不了网格**：Xcode → Window → Devices and Simulators → 选设备 → Installed Apps 里的 LiveContainer → 齿轮/⋯ → Download Container → 解压 `.xcappdata` → `AppData/Library/Logs/LCGridLayout.log`。
-- **看实时输出**：Mac 的 Console.app 选中设备，过滤 `LCGridLayout`。
+名称/图标沿用旧版定制。原生已显示的内容可能仍是旧缓存：改完后彻底退出并重开 LC，再切到原生检查。停用插件并重启会恢复原生默认显示；本功能不改应用包或已有桌面快捷方式。
 
-日志路径：LiveContainer 沙盒内的 `Library/Logs/LCGridLayout.log`（上限 128 KB，超出会重写）。第一行附近的 `Host gate passed ... LCGridLayout_vN.dylib loaded` 就是当前加载的版本。
+## 排错与回退
 
-| 现象 | 日志特征 | 判断与处理 |
-|---|---|---|
-| 完全没反应，日志文件都没有 | 无任何 `[LCGridLayout]` | dylib 没被加载：检查第 1 步目录是否全局、第 2 步是否重签成功、第 3 步开关是否开、全局 Tweaks 是否 ≥ 2 条目 |
-| 只有 `Host gate passed: LiveContainer 3.8.0` | 无 `Mounted ...` | 门禁过了但没找到宿主页：6 秒后日志会附 `view hierarchy`（只有类名和标题）。把这段和 iOS 版本一起回传，说明当前 SwiftUI 层级/标题和识别条件不一致 |
-| 出现 `No host matched after 6s; view hierarchy:` | 附带的层级树 | 正常诊断信息；如果此时你停在设置/来源页，切回“我的应用”等一秒即可 |
-| 选了背景但没变化 | `Background image updated` 缺失 | 看是否有 “背景图片保存失败” 提示；确认设备剩余空间，或换一张普通 JPEG/PNG（HEIC 也可，会转成 JPEG） |
-| 隐藏/卸载后原生列表还显示 | — | 预期行为：直接改文件不会刷新 LiveContainer 内存模型，完全退出重开即可 |
-| 卸载项看不到 | — | 共享应用不提供卸载，请在原生列表操作 |
-| 解锁后点隐藏应用没反应 | — | v22 之前是插件守卫误拦截，升级即可；若仍失败，再确认 LC 未开「严格隐藏」 |
-| 网格少显示某个应用 | `Loaded N app(s); skipped hidden=… ambiguous=… damaged=…` | 点“网格设置”看计数：隐藏=隐藏应用；冲突=本地/共享同名文件夹被有意排除；异常=plist 损坏。原生列表能看到但网格没有，把这一行发我 |
-| 出现 `Mounted on native app-list hosting controller` 但看不到网格 | — | 检查是否之前点了“原生列表”被持久化：找右下角 “返回网格” 按钮 |
-| 图标全是系统占位图 | `Host icon provider failed` | 宿主图标接口异常，功能不受影响；记录 iOS 版本 |
-| 点击无反应并弹 “无法启动” | `no native URL scheme` / `Native launch URL rejected` | 用原生列表启动；把日志回传 |
-| 打开就闪退 | — | 关掉 “Load Tweaks to LiveContainer Itself” 重启即可回到干净状态，再回传崩溃日志 |
+先在长按右下角按钮的设置里导出日志，核对文件名为 `LCGridLayout_v0.0.7.dylib`。无网格时从设备容器获取 `Library/Logs/LCGridLayout.log`。
 
-## 五、回退与删除
+振动排查：保持 LC 前台，依次点「测试短震」「系统触感」，记录哪一个有实际触感，然后当次导出日志（重启会清空上一会话日志）。日志 `Haptics supportsHaptics` 是当前进程能力报告，`init/start/player failed` 带错误域/代码，`engine stopped` 是中断原因。`request accepted/sent` 仅表示请求提交，不能当作真实振动通过。
 
-按侵入性从低到高：
+原生同步：日志应为 `Native customization hooks installed`；出现 `interface mismatch; grid only` 表示当前宿主接口不兼容，原生保持原样。只装一份网格插件，避免重复 hook。
 
-1. **只是不想看网格**：网格里点 “原生列表 / 管理”。
-2. **暂停加载（保留文件）**：关掉 Settings → Developer Settings → “Load Tweaks to LiveContainer Itself”，重启 LiveContainer。
-3. **停用但保留文件**：把 `LCGridLayout.dylib` 改名成 `LCGridLayout.dylib.disabled`（TweakLoader 会跳过 `.disabled`），或干脆放回别处。
-4. **彻底删除**：Tweaks 页左滑删除该文件 → 重启；再删 `Library/Logs/LCGridLayout.log` 与 `Library/Application Support/LCGridLayout/`（后者只存自定义背景）。
-   `NSUserDefaults` 里只剩 `LCGridLayout.columns`、`LCGridLayout.showNames`、`LCGridLayout.nativeList`、`LCGridLayout.compactTop`、`LCGridLayout.order`、`LCGridLayout.sortMode` 等插件自有键，无副作用，不影响 LiveContainer 本身。
+三击后日志应有 `Hidden unlock requested`；没有则先检查是否点在底部计数区域、是否处于网格、是否有其他弹窗。已有解锁状态不会再次认证。
 
-全程不需要改 IPA、不需要重装 LiveContainer。LCFloatingMenu 的设置与文件不受影响。
+选图失败会显示提示并保留旧图标；数据保存在插件自己的 `Library/Application Support/LCGridLayout/Icons/`。名称与图片映射保存在标准 defaults 的 `LCGridLayout.customizations`。
 
-## 六、首次试用的建议顺序
+临时切回原生只持续当前进程。永久停用应关闭宿主加载开关或移除插件后重启。删除插件文件不会改应用包和原生名称；彻底清理可额外移除插件的 Application Support 和 Caches 目录、日志与 `LCGridLayout.*` 偏好键。
 
-1. 先只验证“挂载”：打开后看日志有没有 `Mounted ...`，网格有没有出现。
-2. 再验证“启动”：点一个普通应用 → 能进；返回后再点一个加锁应用 → 走解锁。
-3. 再验证“共存”：双指长按调出 LCFloatingMenu，确认还能用；切到原生列表再切回。
-4. 再试背景：选图 → 切到别的标签再回来 → 退出重开，确认背景还在；最后用 “移除背景” 还原。
-5. 最后跑 [TESTING.md](TESTING.md) 里的兼容性项（横竖屏、多任务、隐藏应用、20 次切换）。
-
-任何一步不符合预期，停在那里把日志和截图留好——不要为了“看起来成功”继续往下点。
+按 [TESTING.md](TESTING.md) 做真机验收。构建日志的 BUILD VERIFIED 只代表编译、签名结构和 Mach-O 检查通过。
