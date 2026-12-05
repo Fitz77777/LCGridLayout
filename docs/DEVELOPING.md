@@ -82,12 +82,12 @@ scripts/test_icon_cache.py 使用真实 Foundation/ImageIO 执行提取的缓存
 ## 0.0.9 实现注意事项
 
 - 悬浮按钮偏好 `LCGridLayout.showSwitchButton` 默认 NO。`lgUpdateTabVisibilityForce:YES` / `applyMode` 统一计算可见性：`onApps && (nativeMode || 偏好)`；不要在别处直接改 hidden，避免离开 App 标签后按钮残留。
-- 原生模式始终显示按钮，因为 `panel` 在原生模式隐藏，圆点/计数区域长按入口不可用；没有按钮就无法返回网格。设置面板里保留「切换到宫格布局」。
-- 新增 `settingsPress`（0.55 秒，允许 10pt 移动）挂在 `panel` 上，但 `shouldReceiveTouch` 只放行 `spaceControl`（圆点/房子）和 `footer`（「共 X 个 App」），空白、cell、搜索框、关闭红叉不再打开设置。
-- 页面控制和 footer 按钮有自己的内部手势；`shouldBeRequiredToFailByGestureRecognizer:` 让它们等待 `settingsPress` 失败，保证快速点击仍能翻页/计数，长按则打开设置。
-- 长按只打开设置，不进入拖动或页面切换；`Began` 时检查 `presentedViewController`、`draggingCell`、`pager.dragging/decelerating`、`spaceTransitioning`。`cancelsTouchesInView` 阻止 footer 的三击计数和 UIPageControl 的翻页。
+- 原生模式始终显示按钮，因为 `panel` 在原生模式隐藏，圆点/计数区域两侧的长按入口不可用；没有按钮就无法返回网格。设置面板里保留「切换到宫格布局」。
+- 新增 `settingsPress`（0.55 秒，允许 10pt 移动）挂在 `panel` 上，但 `shouldReceiveTouch` 只接受底部两行两侧的空白点：房子/圆点行在 `spaceControl` 中心 64..w-64 之外，计数行在 `footer.titleLabel` 两侧。中间的点选与三击计数保持原操作。
+- 页面控制和 footer 按钮有自己的内部手势；`shouldBeRequiredToFailByGestureRecognizer:` 让它们等待 `settingsPress` 失败，保证快速点击仍能翻页/计数，长按则打开设置。`cancelsTouchesInView` 阻止 footer 的三击计数。
+- 隐藏/取消隐藏统一走 `setEntry:hidden:`：写/删 `LCAppInfo.plist` 的 `isHidden`，并在取消隐藏时清理旧版 Info.plist 的遗留值；长按菜单按 `entry.hidden` 显示「隐藏」或「取消隐藏」。
 - `exportLog` 的 iPad popover 锚点在按钮隐藏时退回 `self.view`，不能指向 hidden view。
-- 真机重点：房子长按是否可靠打开设置、普通点圆点是否仍翻页、长按 footer 是否被算成三击、原生模式返回路径，以及开关持久化。
+- 真机重点：房子/计数文字两侧长按是否可靠、中间点选与三击是否不受影响、取消隐藏后重开 LC 是否保持可见、原生模式返回路径，以及开关持久化。
 
 ## 0.0.8 实现注意事项
 

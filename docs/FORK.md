@@ -5,15 +5,16 @@ AGPL-3.0 第 5(a) 条要求衍生作品标注修改并给出日期。以下是�
 
 同步上游时不要删除本文件，也不要删掉 `.github/upstream-state.json`。
 
-## 0.0.9 — 右下角按钮开关与底部设置入口（2026-12-05）
+## 0.0.9 — 右下角按钮开关、底部设置入口与取消隐藏（2026-12-05）
 
-用户要求：设置增加右下角切换按钮的开关，默认关闭；按钮关闭时长按底部房子图标或「共 X 个 App」计数区域打开插件设置。0.0.9 未真机验证。
+用户要求：设置增加右下角切换按钮的开关，默认关闭；按钮关闭时长按底部房子/计数区域两侧的空白区打开插件设置。另修复隐藏应用只能隐藏、不能取消隐藏。0.0.9 未真机验证。
 
 - `Sources/LCGridLayout.m` 新增 `LCGridLayout.showSwitchButton`，`registerDefaults` 默认 NO。
 - `LGSheetAction` 新增 `ToggleSwitchButton`，设置面板「应用名称 / 顶部间距」卡片增加「右下角切换按钮」开关；改动即时生效，不关闭面板。
 - `applyMode` / `lgUpdateTabVisibilityForce:` 统一控制按钮可见性：网格页遵循开关；原生模式始终显示，作为打开设置和返回网格的入口。
-- 新增 `settingsPress`（0.55 秒）挂在 `panel`，`shouldReceiveTouch` 只放行 `spaceControl`（空间圆点/房子）与 `footer`（「共 X 个 App」）；空白、cell、搜索框和关闭红叉不再打开设置。房子区域向外扩大 20pt 方便长按。
-- 页面控制和 footer 按钮的内部手势通过 `shouldBeRequiredToFailByGestureRecognizer:` 等待 `settingsPress` 失败，保证普通点击仍能翻页/三击解锁，长按则打开设置。
+- 新增 `settingsPress`（0.55 秒）挂在 `panel`。`lgSettingsBlankPoint:` 只接受底部两行两侧的空白点：房子/圆点行在 `spaceControl` 中心 64..w-64 之外，计数行在 `footer.titleLabel` 两侧；中间的点选和计数文字保持原操作，空白、cell、搜索框和关闭红叉不再打开设置。
+- 页面控制和 footer 按钮的内部手势通过 `shouldBeRequiredToFailByGestureRecognizer:` 等待 `settingsPress` 失败，配合 `cancelsTouchesInView` 避免抢走翻页/三击解锁。
+- 隐藏/取消隐藏统一走 `setEntry:hidden:`：写/删 `LCAppInfo.plist` 的 `isHidden`，取消隐藏时同时清理旧版 Info.plist 的遗留值；`showActionsForEntry` 按 `entry.hidden` 显示「隐藏」或「取消隐藏」。
 - `exportLog` 的 iPad popover 在按钮隐藏时改用整页作为锚点，避免指向 hidden view。
 - `VERSION` 保持 0.0.9；更新 README、INSTALL、TESTING、DEVELOPING，构建产物仍为无 `v` 前缀的 `LCGridLayout_0.0.9.dylib`。
 

@@ -3087,9 +3087,15 @@ typedef NS_ENUM(NSInteger, LGSheetAction) {
     if (custom[@"icon"]) [sheet addAction:[UIAlertAction actionWithTitle:@"恢复原图标" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         [weakSelf resetCustomization:@"icon" forEntry:entry];
     }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"隐藏" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-        [weakSelf hideEntry:entry];
-    }]];
+    if (entry.hidden) {
+        [sheet addAction:[UIAlertAction actionWithTitle:@"取消隐藏" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+            [weakSelf setEntry:entry hidden:NO];
+        }]];
+    } else {
+        [sheet addAction:[UIAlertAction actionWithTitle:@"隐藏" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+            [weakSelf setEntry:entry hidden:YES];
+        }]];
+    }
     if (!entry.shared) {
         [sheet addAction:[UIAlertAction actionWithTitle:@"卸载" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
             [weakSelf confirmUninstallEntry:entry];
@@ -3122,18 +3128,37 @@ typedef NS_ENUM(NSInteger, LGSheetAction) {
     [self presentAlert:alert retries:3];
 }
 
-- (void)hideEntry:(LGEntry *)entry {
+- (void)setEntry:(LGEntry *)entry hidden:(BOOL)hidden {
     NSURL *metaURL = [entry.url URLByAppendingPathComponent:@"LCAppInfo.plist"];
     NSMutableDictionary *meta = [[NSDictionary dictionaryWithContentsOfURL:metaURL] mutableCopy];
-    if (!meta) meta = [NSMutableDictionary new];
-    meta[@"isHidden"] = @YES;
-    NSData *data = [NSPropertyListSerialization dataWithPropertyList:meta format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
-    if (!data || ![data writeToURL:metaURL atomically:YES]) {
-        [self showAlertTitle:@"隐藏失败" message:@"无法写入应用元数据，请重试或改用原生列表。"];
-        return;
+    // Creating an empty LCAppInfo.plist for an app that never had one would add
+    // metadata LC did not write. Only touch it when hiding or when it already exists.
+    if (meta || hidden) {
+        if (!meta) meta = [NSMutableDictionary new];
+        if (hidden) meta[@"isHidden"] = @YES;
+        else [meta removeObjectForKey:@"isHidden"];
+        NSData *data = [NSPropertyListSerialization dataWithPropertyList:meta format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+        if (!data || ![data writeToURL:metaURL atomically:YES]) {
+            [self showAlertTitle:(hidden ? @"隐藏失败" : @"取消隐藏失败")
+                         message:@"无法写入应用元数据，请重试或改用原生列表。"];
+            return;
+        }
+    }
+    // Very old LiveContainer versions kept isHidden in Info.plist before migrating
+    // it to LCAppInfo.plist. Clear that legacy copy so LGStateFor stops reporting
+    // the app as hidden. LC re-signs the app before launch.
+    NSURL *infoURL = [entry.url URLByAppendingPathComponent:@"Info.plist"];
+    NSDictionary *info = [NSDictionary dictionaryWithContentsOfURL:infoURL];
+    if (!hidden && [info[@"isHidden"] boolValue]) {
+        NSMutableDictionary *mutableInfo = [info mutableCopy];
+        [mutableInfo removeObjectForKey:@"isHidden"];
+        NSData *infoData = [NSPropertyListSerialization dataWithPropertyList:mutableInfo format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+        if (!infoData || ![infoData writeToURL:infoURL atomically:YES]) {
+            LGLog(@"Legacy isHidden in Info.plist could not be cleared");
+        }
     }
     [self refresh];
-    LGLog(@"Hid an app via LCAppInfo.plist");
+    LGLog(hidden ? @"Hid an app via LCAppInfo.plist" : @"Unhid an app via LCAppInfo.plist");
 }
 
 - (NSArray<NSString *> *)containerFoldersForEntry:(LGEntry *)entry {
@@ -3441,21 +3466,36 @@ typedef NS_ENUM(NSInteger, LGSheetAction) {
         return YES;
     }
     if (gestureRecognizer == self.settingsPress) {
-        // Only the bottom page control (house / dots) and the "共 N 个 App" footer
-        // open settings. Everything else keeps its normal tap/scroll/drag behaviour.
-        UIView *view = touch.view;
-        if ([view isDescendantOfView:self.spaceControl] || [view isDescendantOfView:self.footer]) return YES;
-        // The page control is only 24pt tall; accept a slightly larger area around
-        // it so the house is easy to long press.
-        if (!self.spaceControl.hidden) {
-            CGPoint point = [touch locationInView:self.panel];
-            if (CGRectContainsPoint(CGRectInset(self.spaceControl.frame, -20, -20), point)) return YES;
-        }
-        return NO;
+        // Long-press the blank areas on both sides of the house/page dots and the
+        // "共 N 个 App" label. Keeping the centre untouched leaves pager taps and the
+        // triple-tap hidden-app unlock alone.
+        return [self lgSettingsBlankPoint:[touch locationInView:self.panel]];
     }
     if (gestureRecognizer != self.navTapGuard) return YES;
     if ([touch.view isDescendantOfView:self.view]) return NO;
     return !LGIsControlLike(touch.view);
+}
+- (BOOL)lgSettingsBlankPoint:(CGPoint)point {
+    CGFloat width = CGRectGetWidth(self.panel.bounds);
+    if (width <= 0) return NO;
+    // House / page-dot row: the control only occupies the centre 64..w-64.
+    CGRect houseRow = CGRectInset(self.spaceControl.frame, 0, -8);
+    if (!self.spaceControl.hidden && CGRectContainsPoint(houseRow, point) &&
+        (point.x < CGRectGetMinX(self.spaceControl.frame) || point.x > CGRectGetMaxX(self.spaceControl.frame))) {
+        return YES;
+    }
+    // Counter row: leave the label itself for the triple-tap unlock; the blank sides
+    // open settings. Fall back to a fixed centre exclusion before the first layout.
+    CGRect footerRow = CGRectInset(self.footer.frame, 0, -4);
+    if (CGRectContainsPoint(footerRow, point)) {
+        CGRect label = [self.footer convertRect:self.footer.titleLabel.frame toView:self.panel];
+        if (label.size.width < 20) {
+            label = CGRectMake(width/2 - 90, CGRectGetMinY(self.footer.frame),
+                               180, CGRectGetHeight(self.footer.frame));
+        }
+        if (!CGRectContainsPoint(CGRectInset(label, -14, -6), point)) return YES;
+    }
+    return NO;
 }
 // The page control and footer button have their own internal gestures. Make those
 // wait for the settings long press to fail, so a quick tap still pager-turns or
