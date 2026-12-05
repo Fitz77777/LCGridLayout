@@ -86,6 +86,7 @@ scripts/test_icon_cache.py 使用真实 Foundation/ImageIO 执行提取的缓存
 - 新增 `settingsPress`（0.55 秒，允许 10pt 移动）挂在 `panel` 上，但 `shouldReceiveTouch` 只接受底部两行两侧的空白点：房子/圆点行在 `spaceControl` 中心 64..w-64 之外，计数行在 `footer.titleLabel` 两侧。中间的点选与三击计数保持原操作。
 - 页面控制和 footer 按钮有自己的内部手势；`shouldBeRequiredToFailByGestureRecognizer:` 让它们等待 `settingsPress` 失败，保证快速点击仍能翻页/计数，长按则打开设置。`cancelsTouchesInView` 阻止 footer 的三击计数。
 - 隐藏/取消隐藏统一走 `setEntry:hidden:`：写/删 `LCAppInfo.plist` 的 `isHidden`，并在取消隐藏时清理旧版 Info.plist 的遗留值；长按菜单按 `entry.hidden` 显示「隐藏」或「取消隐藏」。
+- `showActionsForEntry:` 的菜单 message 显示有效包名：优先 `nativeBundleId`（Use LC Bundle ID 下的原始 id），否则 `bundleId`，再退回文件夹名。
 - `exportLog` 的 iPad popover 锚点在按钮隐藏时退回 `self.view`，不能指向 hidden view。
 - 真机重点：房子/计数文字两侧长按是否可靠、中间点选与三击是否不受影响、取消隐藏后重开 LC 是否保持可见、原生模式返回路径，以及开关持久化。
 

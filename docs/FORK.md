@@ -15,6 +15,7 @@ AGPL-3.0 第 5(a) 条要求衍生作品标注修改并给出日期。以下是�
 - 新增 `settingsPress`（0.55 秒）挂在 `panel`。`lgSettingsBlankPoint:` 只接受底部两行两侧的空白点：房子/圆点行在 `spaceControl` 中心 64..w-64 之外，计数行在 `footer.titleLabel` 两侧；中间的点选和计数文字保持原操作，空白、cell、搜索框和关闭红叉不再打开设置。
 - 页面控制和 footer 按钮的内部手势通过 `shouldBeRequiredToFailByGestureRecognizer:` 等待 `settingsPress` 失败，配合 `cancelsTouchesInView` 避免抢走翻页/三击解锁。
 - 隐藏/取消隐藏统一走 `setEntry:hidden:`：写/删 `LCAppInfo.plist` 的 `isHidden`，取消隐藏时同时清理旧版 Info.plist 的遗留值；`showActionsForEntry` 按 `entry.hidden` 显示「隐藏」或「取消隐藏」。
+- `showActionsForEntry` 的菜单 message 显示应用有效包名：优先 `LGEntry.nativeBundleId`（Use LC Bundle ID 下的原始包名），否则 `bundleId`，再退回文件夹名；标题仍是显示名称。
 - `exportLog` 的 iPad popover 在按钮隐藏时改用整页作为锚点，避免指向 hidden view。
 - `VERSION` 保持 0.0.9；更新 README、INSTALL、TESTING、DEVELOPING，构建产物仍为无 `v` 前缀的 `LCGridLayout_0.0.9.dylib`。
 

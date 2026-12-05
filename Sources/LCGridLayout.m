@@ -3072,7 +3072,14 @@ typedef NS_ENUM(NSInteger, LGSheetAction) {
 - (void)showActionsForEntry:(LGEntry *)entry cell:(UICollectionViewCell *)cell {
     if (self.presentedViewController) return;
     LGInteractionFeedback(self.view);
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:entry.name message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    // LC's bundleIdentifier() honours "Use LC Bundle ID"; nativeBundleId stores that
+    // value, while bundleId keeps the raw Info.plist id. Show the effective package
+    // name so the user can identify the app even after renaming it.
+    NSString *bundleName = entry.nativeBundleId.length ? entry.nativeBundleId : entry.bundleId;
+    if (!bundleName.length) bundleName = entry.folder ?: @"未知";
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:entry.name
+                                                                  message:[NSString stringWithFormat:@"包名：%@", bundleName]
+                                                           preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
     [sheet addAction:[UIAlertAction actionWithTitle:@"修改名称" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         [weakSelf renameEntry:entry];
