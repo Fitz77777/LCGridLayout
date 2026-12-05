@@ -1,4 +1,4 @@
-# LCGridLayout 0.0.8 开发说明
+# LCGridLayout 0.0.9 开发说明
 
 当前基于 vaeann `c13f20e` / `v0.0.2-beta02`。历史方案与改动记录见 [FORK.md](FORK.md)。
 
@@ -51,6 +51,7 @@ BUILD VERIFIED 才算构建通过；每次对外发布递增 VERSION，保留已
 - LCGridLayout.columns：4/5；LCGridLayout.showNames：名称显隐。
 - LCGridLayout.compactTop：顶部间距；LCGridLayout.order：文件夹顺序。
 - LCGridLayout.sortMode：plugin（默认，插件拖动顺序）或 native（跟随 LCAppSortType）。只影响渲染顺序，不覆盖 LCGridLayout.spaces / order；切回 plugin 即可恢复。
+- LCGridLayout.showSwitchButton：默认 NO，控制网格页右下角悬浮按钮。原生模式忽略该值并始终显示按钮，作为返回网格/打开设置的入口。
 - LCGridLayout.iconScale：默认 1，范围 0.75–1.25，滑条中点为 1。
 - LCGridLayout.appearance：0 跟随系统、1 浅色、2 深色，非法值回退系统。
 - LCGridLayout.customizations：按 local/shared、bundle id、folder 组合标识，记录可选 name 和 icon 文件名。绝不能写到 Info.plist 或改变启动 folder/container。
@@ -77,6 +78,15 @@ scripts/test_regressions.py 从源文件提取实际函数及原生 hook，用 m
 本地可额外运行 clang 静态分析（目标 arm64-apple-ios15.0、iPhoneOS SDK、ARC、blocks）。行为变化同时更新 README、INSTALL、TESTING 和 FORK。新增日志不要输出应用名、bundle id、容器路径或用户输入的名称。
 
 scripts/test_icon_cache.py 使用真实 Foundation/ImageIO 执行提取的缓存类、文件指纹与绑定/生成方法；UIKit 为替身，所有文件在临时目录。覆盖 PNG 透明像素往返、全新内存/entry 的磁盘命中且不再生成、共享内存、深浅/尺度/版本隔离、损坏回退、换图/恢复/丢图、渲染失败与过期请求、容量及目录边界，不验证设备像素或动画。
+
+## 0.0.9 实现注意事项
+
+- 悬浮按钮偏好 `LCGridLayout.showSwitchButton` 默认 NO。`lgUpdateTabVisibilityForce:YES` / `applyMode` 统一计算可见性：`onApps && (nativeMode || 偏好)`；不要在别处直接改 hidden，避免离开 App 标签后按钮残留。
+- 原生模式始终显示按钮，因为 `panel` 在原生模式隐藏，空白/圆点长按入口不可用；没有按钮就无法返回网格。设置面板里保留「切换到宫格布局」。
+- 新增 `panelLongPress`（0.55 秒，允许 10pt 移动）挂在 `panel` 上。`gestureRecognizer:shouldReceiveTouch:` 只放行空白区域和 `spaceControl`（圆点/房子）；cell、UIControl、搜索框、关闭红叉继续走原手势。
+- 空白/圆点长按只打开设置，不进入拖动或页面切换；`Began` 时检查 `presentedViewController`、`draggingCell`、`pager.dragging/decelerating`、`spaceTransitioning`。圆点长按利用 `cancelsTouchesInView` 取消 UIPageControl 的点击，普通点击不受影响。
+- `exportLog` 的 iPad popover 锚点在按钮隐藏时退回 `self.view`，不能指向 hidden view。
+- 真机重点：长按空白是否与滚动/拖动冲突、圆点长按是否误切换空间、原生模式返回路径，以及开关持久化。
 
 ## 0.0.8 实现注意事项
 

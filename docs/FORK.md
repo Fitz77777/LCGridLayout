@@ -5,6 +5,17 @@ AGPL-3.0 第 5(a) 条要求衍生作品标注修改并给出日期。以下是�
 
 同步上游时不要删除本文件，也不要删掉 `.github/upstream-state.json`。
 
+## 0.0.9 — 右下角按钮开关与空白长按设置（2026-12-05）
+
+用户要求：设置增加右下角切换按钮的开关，默认关闭；按钮关闭时在网格空白处（或底部房子图标处）长按打开插件设置。0.0.9 未真机验证。
+
+- `Sources/LCGridLayout.m` 新增 `LCGridLayout.showSwitchButton`，`registerDefaults` 默认 NO。
+- `LGSheetAction` 新增 `ToggleSwitchButton`，设置面板「应用名称 / 顶部间距」卡片增加「右下角切换按钮」开关；改动即时生效，不关闭面板。
+- `applyMode` / `lgUpdateTabVisibilityForce:` 统一控制按钮可见性：网格页遵循开关；原生模式始终显示，作为打开设置和返回网格的入口。
+- 新增 `panelLongPress`（0.55 秒）挂在 `panel`：空白处和 `spaceControl`（空间圆点/房子）长按打开设置。`shouldReceiveTouch` 排除 cell、UIControl、搜索框和关闭红叉；长按圆点时通过 `cancelsTouchesInView` 避免触发翻页。
+- `exportLog` 的 iPad popover 在按钮隐藏时改用整页作为锚点，避免指向 hidden view。
+- `VERSION` 0.0.8 → 0.0.9；更新 README、INSTALL、TESTING、DEVELOPING，构建产物仍为无 `v` 前缀的 `LCGridLayout_0.0.9.dylib`。
+
 ## 0.0.8 — 修复多任务应用无法再次打开（2026-12-05）
 
 用户反馈：多任务模式下，从应用窗口回到网格页面后，再次点击同一应用没有反应。0.0.8 未真机验证。

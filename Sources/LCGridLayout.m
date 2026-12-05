@@ -17,6 +17,7 @@ static NSString *const LGColumns = @"LCGridLayout.columns";
 static NSString *const LGNames = @"LCGridLayout.showNames";
 static NSString *const LGNative = @"LCGridLayout.nativeList";
 static NSString *const LGCompactTop = @"LCGridLayout.compactTop";
+static NSString *const LGSwitchButton = @"LCGridLayout.showSwitchButton";
 static NSString *const LGSortMode = @"LCGridLayout.sortMode";
 static NSString *const LGSortPlugin = @"plugin";
 static NSString *const LGSortNative = @"native";
@@ -1221,6 +1222,7 @@ typedef NS_ENUM(NSInteger, LGSheetAction) {
     LGSheetActionAppearance,
     LGSheetActionSortPlugin,
     LGSheetActionSortNative,
+    LGSheetActionToggleSwitchButton,
 };
 
 // Grouped card layout instead of a tall action sheet: every setting is one row
@@ -1234,6 +1236,7 @@ typedef NS_ENUM(NSInteger, LGSheetAction) {
 @property(nonatomic) CGFloat iconScale;
 @property(nonatomic) UIUserInterfaceStyle appearance;
 @property(nonatomic) BOOL followNativeSort;
+@property(nonatomic) BOOL showSwitchButton;
 @property(nonatomic, strong) UILabel *sortTitleLabel;
 @property(nonatomic, strong) UILabel *iconScaleLabel;
 @property(nonatomic, strong) UILabel *hapticStatus;
@@ -1313,6 +1316,7 @@ typedef NS_ENUM(NSInteger, LGSheetAction) {
 @property(nonatomic) NSInteger menuToken;
 @property(nonatomic, strong) UIButton *footer;
 @property(nonatomic, strong) UILongPressGestureRecognizer *longPress;
+@property(nonatomic, strong) UILongPressGestureRecognizer *panelLongPress;
 @property(nonatomic, strong) NSIndexPath *pressIndexPath;
 @property(nonatomic, strong) LGEntry *pressEntry;
 @property(nonatomic) CGPoint pressStart;
@@ -1478,12 +1482,22 @@ typedef NS_ENUM(NSInteger, LGSheetAction) {
     UILongPressGestureRecognizer *switchPress = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(handleSwitchLongPress:)];
     switchPress.minimumPressDuration = 0.45;
     [self.switchButton addGestureRecognizer:switchPress];
+    // The floating button is optional (settings → 右下角切换按钮, default off).
+    // Native mode always shows it so the user can get back to the grid.
+    self.switchButton.hidden = ![NSUserDefaults.standardUserDefaults boolForKey:LGSwitchButton];
     [self.view addSubview:self.switchButton];
     [self lgUpdateSwitchButton];
     self.longPress = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(handleLongPress:)];
     self.longPress.minimumPressDuration = 0.3;
     self.longPress.delegate = self;   // keep long press off the close badge
     [self.spacesPager addGestureRecognizer:self.longPress];
+    // Second entry point for settings when the floating button is hidden: long press
+    // any blank part of the grid page, or the house / page dots at the bottom.
+    self.panelLongPress = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(handlePanelLongPress:)];
+    self.panelLongPress.minimumPressDuration = 0.55;
+    self.panelLongPress.allowableMovement = 10;
+    self.panelLongPress.delegate = self;
+    [self.panel addGestureRecognizer:self.panelLongPress];
     // A control is excluded from the host's double-tap guard. Count taps ourselves
     // so slight position/timing changes do not fail UIKit's strict triple-tap recognizer.
     self.footer = [UIButton buttonWithType:UIButtonTypeCustom];
@@ -1937,7 +1951,11 @@ typedef NS_ENUM(NSInteger, LGSheetAction) {
     // keep the (transparent, hit-test-passing) view itself mounted so switching back
     // does not depend on a probe that may not be able to read the current tab.
     self.panel.hidden = self.nativeMode || !onApps;
-    self.switchButton.hidden = !onApps;
+    // Native mode keeps the button even when the grid preference is off: without it
+    // there is no way back to the grid (the panel, and with it the long-press entry,
+    // is hidden). In grid mode the preference controls the floating button.
+    BOOL showSwitch = self.nativeMode || [NSUserDefaults.standardUserDefaults boolForKey:LGSwitchButton];
+    self.switchButton.hidden = !onApps || !showSwitch;
     if (!onApps) { self.footerTapCount = 0; [self finishSpaceDragCancelled:YES]; }
     // The freeze pass disables every sibling of the overlay — on the shared container
     // that includes the other three tabs, which would leave them unresponsive.
@@ -2027,9 +2045,19 @@ typedef NS_ENUM(NSInteger, LGSheetAction) {
     LGInteractionFeedback(self.view);
     [self showSettings];
 }
+- (void)handlePanelLongPress:(UILongPressGestureRecognizer *)gesture {
+    if (gesture.state != UIGestureRecognizerStateBegan) return;
+    if (self.nativeMode || !self.onAppsTab || self.presentedViewController || self.draggingCell) return;
+    if (self.spacesPager.dragging || self.spacesPager.decelerating || self.spaceTransitioning) return;
+    [self.view endEditing:YES];
+    LGInteractionFeedback(self.view);
+    [self showSettings];
+}
 - (void)applyMode {
     if (self.nativeMode) [self finishSpaceDragCancelled:YES];
     self.panel.hidden = self.nativeMode || !self.onAppsTab;
+    BOOL showSwitch = self.nativeMode || [NSUserDefaults.standardUserDefaults boolForKey:LGSwitchButton];
+    self.switchButton.hidden = !self.onAppsTab || !showSwitch;
     [self lgUpdateSwitchButton];
     [self lgSuppressNativeSearch:!self.nativeMode];
     [self lgFreezeHostContent:!self.nativeMode];
@@ -2699,8 +2727,11 @@ typedef NS_ENUM(NSInteger, LGSheetAction) {
         return;
     }
     UIActivityViewController *share = [[UIActivityViewController alloc] initWithActivityItems:@[url] applicationActivities:nil];
-    share.popoverPresentationController.sourceView = self.switchButton;
-    share.popoverPresentationController.sourceRect = self.switchButton.bounds;
+    // The floating button can be hidden now; fall back to the full view for the
+    // iPad popover anchor instead of asking UIKit to anchor to a hidden view.
+    UIView *anchor = self.switchButton.hidden ? self.view : self.switchButton;
+    share.popoverPresentationController.sourceView = anchor;
+    share.popoverPresentationController.sourceRect = anchor.bounds;
     [self presentViewController:share animated:YES completion:nil];
 }
 
@@ -3408,6 +3439,13 @@ typedef NS_ENUM(NSInteger, LGSheetAction) {
         if ([view isKindOfClass:UIButton.class] || [view.superview isKindOfClass:UIButton.class]) return NO;
         return YES;
     }
+    if (gestureRecognizer == self.panelLongPress) {
+        // Blank grid page and the bottom page control (house / dots) are the settings
+        // entry when the floating button is off. Cells, buttons and the search field
+        // keep their own gestures.
+        if ([touch.view isDescendantOfView:self.spaceControl]) return YES;
+        return !LGIsControlLike(touch.view);
+    }
     if (gestureRecognizer != self.navTapGuard) return YES;
     if ([touch.view isDescendantOfView:self.view]) return NO;
     return !LGIsControlLike(touch.view);
@@ -3442,6 +3480,7 @@ typedef NS_ENUM(NSInteger, LGSheetAction) {
     sheet.iconScale = LGClampedIconScale([NSUserDefaults.standardUserDefaults doubleForKey:LGIconScale]);
     sheet.appearance = LGPreferredAppearance();
     sheet.followNativeSort = LGFollowNativeSort();
+    sheet.showSwitchButton = [NSUserDefaults.standardUserDefaults boolForKey:LGSwitchButton];
     sheet.overrideUserInterfaceStyle = self.overrideUserInterfaceStyle;
     __weak typeof(self) weakSelf = self;
     sheet.handler = ^(LGSheetAction action, CGFloat value) { [weakSelf handleSheetAction:action value:value]; };
@@ -3478,6 +3517,13 @@ typedef NS_ENUM(NSInteger, LGSheetAction) {
             [NSUserDefaults.standardUserDefaults setBool:!names forKey:LGNames];
             [self updateIconLayout];
             [self reloadSpaceCells];
+            break;
+        }
+        case LGSheetActionToggleSwitchButton: {
+            BOOL show = [NSUserDefaults.standardUserDefaults boolForKey:LGSwitchButton];
+            [NSUserDefaults.standardUserDefaults setBool:!show forKey:LGSwitchButton];
+            [self lgUpdateTabVisibilityForce:YES];
+            LGLog([NSString stringWithFormat:@"Floating switch button: %@", show ? @"hidden" : @"shown"]);
             break;
         }
         case LGSheetActionToggleCompact: {
@@ -3885,7 +3931,7 @@ __attribute__((constructor)) static void LGInitialize(void) {
         // is set up synchronously here rather than on the next main-queue turn.
         LGOverlays = [NSHashTable weakObjectsHashTable];
         LGStartTime = CFAbsoluteTimeGetCurrent();
-        [NSUserDefaults.standardUserDefaults registerDefaults:@{LGColumns:@4, LGNames:@YES, LGCompactTop:@YES, LGIconScale:@1.0, LGAppearance:@0, LGSortMode:LGSortPlugin}];
+        [NSUserDefaults.standardUserDefaults registerDefaults:@{LGColumns:@4, LGNames:@YES, LGCompactTop:@YES, LGIconScale:@1.0, LGAppearance:@0, LGSortMode:LGSortPlugin, LGSwitchButton:@NO}];
         [NSUserDefaults.standardUserDefaults removeObjectForKey:LGNative];
         LGInstallAppearanceHooks();
         LGInstallTabSwitchHook();
@@ -4021,10 +4067,15 @@ __attribute__((constructor)) static void LGInitialize(void) {
     spacing.selectedSegmentIndex = self.compactTop ? 0 : 1;
     [spacing addTarget:self action:@selector(spacingChanged:) forControlEvents:UIControlEventValueChanged];
     [spacing.widthAnchor constraintEqualToConstant:150].active = YES;
+    UISwitch *floating = [UISwitch new];
+    floating.on = self.showSwitchButton;
+    [floating addTarget:self action:@selector(floatingButtonChanged:) forControlEvents:UIControlEventValueChanged];
     [root addArrangedSubview:[self cardWithRows:@[
         [self rowWithTitle:@"应用名称" control:names],
         [self separator],
         [self rowWithTitle:@"顶部间距" control:spacing],
+        [self separator],
+        [self rowWithTitle:@"右下角切换按钮" control:floating],
     ]]];
     [root setCustomSpacing:6 afterView:root.arrangedSubviews.lastObject];
 
@@ -4252,6 +4303,7 @@ __attribute__((constructor)) static void LGInitialize(void) {
 - (void)closeTapped { [self dismissViewControllerAnimated:YES completion:nil]; }
 - (void)columnsChanged:(UISegmentedControl *)control { [self fire:(control.selectedSegmentIndex == 0 ? LGSheetActionColumns4 : LGSheetActionColumns5) dismiss:NO]; }
 - (void)namesChanged:(UISwitch *)control { [self fire:LGSheetActionToggleNames dismiss:NO]; }
+- (void)floatingButtonChanged:(UISwitch *)control { [self fire:LGSheetActionToggleSwitchButton dismiss:NO]; }
 - (void)spacingChanged:(UISegmentedControl *)control { [self fire:LGSheetActionToggleCompact dismiss:NO]; }
 - (void)chooseTapped { [self fire:LGSheetActionChooseBackground dismiss:YES]; }
 - (void)removeTapped { [self fire:LGSheetActionRemoveBackground dismiss:YES]; }
