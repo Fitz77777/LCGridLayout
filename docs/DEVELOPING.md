@@ -82,11 +82,12 @@ scripts/test_icon_cache.py 使用真实 Foundation/ImageIO 执行提取的缓存
 ## 0.0.9 实现注意事项
 
 - 悬浮按钮偏好 `LCGridLayout.showSwitchButton` 默认 NO。`lgUpdateTabVisibilityForce:YES` / `applyMode` 统一计算可见性：`onApps && (nativeMode || 偏好)`；不要在别处直接改 hidden，避免离开 App 标签后按钮残留。
-- 原生模式始终显示按钮，因为 `panel` 在原生模式隐藏，空白/圆点长按入口不可用；没有按钮就无法返回网格。设置面板里保留「切换到宫格布局」。
-- 新增 `panelLongPress`（0.55 秒，允许 10pt 移动）挂在 `panel` 上。`gestureRecognizer:shouldReceiveTouch:` 只放行空白区域和 `spaceControl`（圆点/房子）；cell、UIControl、搜索框、关闭红叉继续走原手势。
-- 空白/圆点长按只打开设置，不进入拖动或页面切换；`Began` 时检查 `presentedViewController`、`draggingCell`、`pager.dragging/decelerating`、`spaceTransitioning`。圆点长按利用 `cancelsTouchesInView` 取消 UIPageControl 的点击，普通点击不受影响。
+- 原生模式始终显示按钮，因为 `panel` 在原生模式隐藏，圆点/计数区域长按入口不可用；没有按钮就无法返回网格。设置面板里保留「切换到宫格布局」。
+- 新增 `settingsPress`（0.55 秒，允许 10pt 移动）挂在 `panel` 上，但 `shouldReceiveTouch` 只放行 `spaceControl`（圆点/房子）和 `footer`（「共 X 个 App」），空白、cell、搜索框、关闭红叉不再打开设置。
+- 页面控制和 footer 按钮有自己的内部手势；`shouldBeRequiredToFailByGestureRecognizer:` 让它们等待 `settingsPress` 失败，保证快速点击仍能翻页/计数，长按则打开设置。
+- 长按只打开设置，不进入拖动或页面切换；`Began` 时检查 `presentedViewController`、`draggingCell`、`pager.dragging/decelerating`、`spaceTransitioning`。`cancelsTouchesInView` 阻止 footer 的三击计数和 UIPageControl 的翻页。
 - `exportLog` 的 iPad popover 锚点在按钮隐藏时退回 `self.view`，不能指向 hidden view。
-- 真机重点：长按空白是否与滚动/拖动冲突、圆点长按是否误切换空间、原生模式返回路径，以及开关持久化。
+- 真机重点：房子长按是否可靠打开设置、普通点圆点是否仍翻页、长按 footer 是否被算成三击、原生模式返回路径，以及开关持久化。
 
 ## 0.0.8 实现注意事项
 

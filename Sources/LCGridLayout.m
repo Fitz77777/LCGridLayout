@@ -1316,7 +1316,7 @@ typedef NS_ENUM(NSInteger, LGSheetAction) {
 @property(nonatomic) NSInteger menuToken;
 @property(nonatomic, strong) UIButton *footer;
 @property(nonatomic, strong) UILongPressGestureRecognizer *longPress;
-@property(nonatomic, strong) UILongPressGestureRecognizer *panelLongPress;
+@property(nonatomic, strong) UILongPressGestureRecognizer *settingsPress;
 @property(nonatomic, strong) NSIndexPath *pressIndexPath;
 @property(nonatomic, strong) LGEntry *pressEntry;
 @property(nonatomic) CGPoint pressStart;
@@ -1491,13 +1491,14 @@ typedef NS_ENUM(NSInteger, LGSheetAction) {
     self.longPress.minimumPressDuration = 0.3;
     self.longPress.delegate = self;   // keep long press off the close badge
     [self.spacesPager addGestureRecognizer:self.longPress];
-    // Second entry point for settings when the floating button is hidden: long press
-    // any blank part of the grid page, or the house / page dots at the bottom.
-    self.panelLongPress = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(handlePanelLongPress:)];
-    self.panelLongPress.minimumPressDuration = 0.55;
-    self.panelLongPress.allowableMovement = 10;
-    self.panelLongPress.delegate = self;
-    [self.panel addGestureRecognizer:self.panelLongPress];
+    // Settings entry when the floating button is hidden: long press the house /
+    // page dots at the bottom, or the "共 N 个 App" footer counter. Restricting the
+    // gesture to those two areas keeps blank-page long presses from opening settings.
+    self.settingsPress = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(handleSettingsLongPress:)];
+    self.settingsPress.minimumPressDuration = 0.55;
+    self.settingsPress.allowableMovement = 10;
+    self.settingsPress.delegate = self;
+    [self.panel addGestureRecognizer:self.settingsPress];
     // A control is excluded from the host's double-tap guard. Count taps ourselves
     // so slight position/timing changes do not fail UIKit's strict triple-tap recognizer.
     self.footer = [UIButton buttonWithType:UIButtonTypeCustom];
@@ -2045,7 +2046,7 @@ typedef NS_ENUM(NSInteger, LGSheetAction) {
     LGInteractionFeedback(self.view);
     [self showSettings];
 }
-- (void)handlePanelLongPress:(UILongPressGestureRecognizer *)gesture {
+- (void)handleSettingsLongPress:(UILongPressGestureRecognizer *)gesture {
     if (gesture.state != UIGestureRecognizerStateBegan) return;
     if (self.nativeMode || !self.onAppsTab || self.presentedViewController || self.draggingCell) return;
     if (self.spacesPager.dragging || self.spacesPager.decelerating || self.spaceTransitioning) return;
@@ -3439,16 +3440,31 @@ typedef NS_ENUM(NSInteger, LGSheetAction) {
         if ([view isKindOfClass:UIButton.class] || [view.superview isKindOfClass:UIButton.class]) return NO;
         return YES;
     }
-    if (gestureRecognizer == self.panelLongPress) {
-        // Blank grid page and the bottom page control (house / dots) are the settings
-        // entry when the floating button is off. Cells, buttons and the search field
-        // keep their own gestures.
-        if ([touch.view isDescendantOfView:self.spaceControl]) return YES;
-        return !LGIsControlLike(touch.view);
+    if (gestureRecognizer == self.settingsPress) {
+        // Only the bottom page control (house / dots) and the "共 N 个 App" footer
+        // open settings. Everything else keeps its normal tap/scroll/drag behaviour.
+        UIView *view = touch.view;
+        if ([view isDescendantOfView:self.spaceControl] || [view isDescendantOfView:self.footer]) return YES;
+        // The page control is only 24pt tall; accept a slightly larger area around
+        // it so the house is easy to long press.
+        if (!self.spaceControl.hidden) {
+            CGPoint point = [touch locationInView:self.panel];
+            if (CGRectContainsPoint(CGRectInset(self.spaceControl.frame, -20, -20), point)) return YES;
+        }
+        return NO;
     }
     if (gestureRecognizer != self.navTapGuard) return YES;
     if ([touch.view isDescendantOfView:self.view]) return NO;
     return !LGIsControlLike(touch.view);
+}
+// The page control and footer button have their own internal gestures. Make those
+// wait for the settings long press to fail, so a quick tap still pager-turns or
+// counts toward the triple-tap unlock, while a 0.55s hold opens settings instead.
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
+shouldBeRequiredToFailByGestureRecognizer:(UIGestureRecognizer *)otherGestureRecognizer {
+    if (gestureRecognizer != self.settingsPress) return NO;
+    UIView *view = otherGestureRecognizer.view;
+    return [view isDescendantOfView:self.spaceControl] || [view isDescendantOfView:self.footer];
 }
 
 - (void)mirrorNativeSearchText:(id)object {
