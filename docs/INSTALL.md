@@ -1,12 +1,12 @@
-# LCGridLayout 0.0.7 安装与使用
+# LCGridLayout 0.0.8 安装与使用
 
-本版本基于 vaeann v0.0.2-beta02，安装文件和 SHA-256 见 [GitHub Release](https://github.com/Kan9e/LCGridLayout/releases/tag/v0.0.7)。
+本版本基于 vaeann v0.0.2-beta02，安装文件和 SHA-256 见 [GitHub Release](https://github.com/Kan9e/LCGridLayout/releases/tag/0.0.8)。
 
 ## 安装
 
 1. 确认 LiveContainer 版本 >= 3.8.0、iOS >= 15、arm64，并已导入用于模块签名的证书。
 2. 在全局 Tweaks 根目录移除旧的 `LCGridLayout*`，只保留一个版本。
-3. 导入 `dist/LCGridLayout_v0.0.7.dylib`，在 LC 内使用当前证书重签。构建时的 ad hoc 签名不能替代这一步。
+3. 导入 `dist/LCGridLayout_0.0.8.dylib`，在 LC 内使用当前证书重签。构建时的 ad hoc 签名不能替代这一步。
 4. 开启 Settings → Developer Settings → Load Tweaks to LiveContainer Itself。若开发设置未显示，按宿主操作连点版本号开启。
 5. 完全退出 LC，再打开，默认应进入网格。旧版本保存的原生模式不再恢复。
 
@@ -20,6 +20,16 @@
 4. 普通左右滑动翻页，底部房屋标记主空间，圆点也可点选。每个空间内部可以上下滚动，拖动靠近上下边缘会自动滚动。
 5. 搜索跨所有空间，但只显示当前允许查看的应用；搜索结果不可拖动。清空搜索回原空间。冷启动回主空间，新安装的应用默认加入主空间。
 6. 拖动中切后台/标签/原生模式、改变布局尺寸，或松手到网格外，会取消本次移动并恢复原布局。没有在拖动中途删除空页，避免手指下的页码变化。
+
+## 多任务再次打开（0.0.8）
+
+应用在多任务窗口里运行、网格回到 LC 页面后，再次点击同一个图标会交给 LiveContainer 的原生启动流程处理：
+
+- 虚拟窗口模式：由 `MultitaskDockManager` 把对应窗口恢复到前台。
+- 独立窗口模式：由 `MultitaskWindowManager` 激活已有窗口。
+- 容器被其他 LC 实例占用：由宿主切换到那个实例。
+
+如果安装了微珠并获得 `LCOrbitMultitask`，网格会优先调用 `orbit_activate` 直接前置。没有这条通道时不会再弹出「正在运行」并吞掉点击，也不会从网格直接新建 scene。
 
 ## 排序方式（0.0.7）
 
@@ -53,7 +63,7 @@
 
 ## 排错与回退
 
-先在长按右下角按钮的设置里导出日志，核对文件名为 `LCGridLayout_v0.0.7.dylib`。无网格时从设备容器获取 `Library/Logs/LCGridLayout.log`。
+先在长按右下角按钮的设置里导出日志，核对文件名为 `LCGridLayout_0.0.8.dylib`。无网格时从设备容器获取 `Library/Logs/LCGridLayout.log`。
 
 振动排查：保持 LC 前台，依次点「测试短震」「系统触感」，记录哪一个有实际触感，然后当次导出日志（重启会清空上一会话日志）。日志 `Haptics supportsHaptics` 是当前进程能力报告，`init/start/player failed` 带错误域/代码，`engine stopped` 是中断原因。`request accepted/sent` 仅表示请求提交，不能当作真实振动通过。
 

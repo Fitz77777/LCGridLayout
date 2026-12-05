@@ -5,6 +5,16 @@ AGPL-3.0 第 5(a) 条要求衍生作品标注修改并给出日期。以下是�
 
 同步上游时不要删除本文件，也不要删掉 `.github/upstream-state.json`。
 
+## 0.0.8 — 修复多任务应用无法再次打开（2026-12-05）
+
+用户反馈：多任务模式下，从应用窗口回到网格页面后，再次点击同一应用没有反应。0.0.8 未真机验证。
+
+- 根因是 0.0.1 beta20 引入的运行中拦截。`lgLaunchEntry` 在打开原生启动 URL 前调用 `lgHandleRunningGuest`；检测到容器锁/活动 scene 后，它只尝试 `requestSceneSessionActivation`（对已连接 scene 静默无效），然后弹出「正在运行」并返回，导致 LiveContainer 自己的 `runApp` 没有机会恢复窗口。
+- `lgHandleRunningGuest` 现在只保留微珠 `LCOrbitMultitask` 的 `windows` → `appSceneVC.dataUUID` → `orbit_activate` 前置；只有该调用成功才返回 YES。
+- 没有微珠或 `orbit_activate` 失败时返回 NO，`lgLaunchEntry` 继续打开原生启动 URL。`LCAppModel.runApp` 会调用 `bringExistingMultitaskWindowIfNeeded`：虚拟窗口由 `MultitaskDockManager` 恢复，独立窗口由 `MultitaskWindowManager.openExistingAppWindow` 激活，其他 LC 实例占用容器时切换到对应 scheme。
+- 删除把 `requestSceneSessionActivation` 当作成功前置的路径，避免再次吞掉点击；不新增 hook，也不从 UIKit 回调直接新建多任务 scene。
+- 构建产物和 Release tag 去掉 `v` 前缀：`scripts/build.sh`、`.github/workflows/build.yml`、`.github/RELEASE_TEMPLATE.md` 改为 `LCGridLayout_<version>.dylib` / `<version>`。`VERSION` 0.0.7 → 0.0.8；更新 README、INSTALL、TESTING、DEVELOPING。
+
 ## 0.0.7 — 插件 / 原生排序切换（2026-12-05）
 
 需求：网格设置增加排序方式，可选择继续使用插件拖动顺序，或跟随 LiveContainer 原生排序。0.0.7 未真机验证；以下为源代码差异。

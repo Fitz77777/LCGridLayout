@@ -1,4 +1,4 @@
-# LCGridLayout 0.0.7 开发说明
+# LCGridLayout 0.0.8 开发说明
 
 当前基于 vaeann `c13f20e` / `v0.0.2-beta02`。历史方案与改动记录见 [FORK.md](FORK.md)。
 
@@ -39,6 +39,7 @@ BUILD VERIFIED 才算构建通过；每次对外发布递增 VERSION，保留已
 | 原生同步 | LGNativeCustomization / LGNativeCustomizationKey / LGInstallNativeCustomizationHooks；实际 Info.plist 身份校验，每个定制对象路径只读一次 |
 | 多空间 | LGNormalizeSpaces / LGMoveSpaceApp / LGTransferSpaceApp；rebuildSpaces / updateVisibleSpaces / spaceDragTick / finishSpaceDragCancelled: |
 | 排序方式 | LGFollowNativeSort / LGNativeSortType / LGNativeSortRanks / LGOrderSpacesByRanks；handleSheetAction: 的 SortPlugin/SortNative；followNative 时 handleLongPress 拒绝拖动 |
+| 启动与运行中应用 | lgLaunchEntry → lgHandleRunningGuest（只走微珠 orbit_activate）→ 原生启动 URL；didSelectItemAtIndexPath、LGRunningGuest、LGLiveSceneForContainer |
 | 冷启动模式 | LGSessionNativeMode，仅进程内变量；启动移除旧 LCGridLayout.nativeList 偏好 |
 | 隐藏解锁状态 | LGSessionHiddenUnlocked，仅进程内变量；认证后设置，页面 refresh 读取，重启清空 |
 
@@ -76,6 +77,14 @@ scripts/test_regressions.py 从源文件提取实际函数及原生 hook，用 m
 本地可额外运行 clang 静态分析（目标 arm64-apple-ios15.0、iPhoneOS SDK、ARC、blocks）。行为变化同时更新 README、INSTALL、TESTING 和 FORK。新增日志不要输出应用名、bundle id、容器路径或用户输入的名称。
 
 scripts/test_icon_cache.py 使用真实 Foundation/ImageIO 执行提取的缓存类、文件指纹与绑定/生成方法；UIKit 为替身，所有文件在临时目录。覆盖 PNG 透明像素往返、全新内存/entry 的磁盘命中且不再生成、共享内存、深浅/尺度/版本隔离、损坏回退、换图/恢复/丢图、渲染失败与过期请求、容量及目录边界，不验证设备像素或动画。
+
+## 0.0.8 实现注意事项
+
+- `runApp` 自己会处理「应用已在运行」：虚拟窗口用 `MultitaskDockManager.bringMultitaskViewToFront`，独立窗口用 `MultitaskWindowManager.openExistingAppWindow`，容器被其他 LC 占用时打开对应 scheme。网格不能在这之前把点击吞掉。
+- `lgHandleRunningGuest` 只保留微珠的 `LCOrbitMultitask` 前置：枚举 `windows`，按 `appSceneVC.dataUUID` 匹配后调用 `orbit_activate`。只有该调用成功才返回 YES；其他情况返回 NO，让 `lgLaunchEntry` 继续打开原生启动 URL。
+- 删除 `requestSceneSessionActivation` 作为「成功」判断。它对已连接的 scene 是静默 no-op，之前被当成已前置，导致点击无反应；同样不要从 UIKit 回调直接调用 `openExistingAppWindow` 或 `launchMultitaskGuestApp:`，避免绕过 `runApp` 的新 scene 路径。
+- 0.0.8 起构建产物与 Release tag 不再带 `v` 前缀：`LCGridLayout_0.0.8.dylib`、tag `0.0.8`。
+- 真机需要分别验证虚拟窗口、独立窗口、微珠存在/不存在、其他 LC 实例占用容器，以及关闭窗口后重新启动。
 
 ## 0.0.7 实现注意事项
 

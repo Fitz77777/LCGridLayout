@@ -254,7 +254,7 @@ static LGEntryState LGEntryStateFor(NSURL *url) {
                       [NSFileManager.defaultManager fileExistsAtPath:metaURL.path]);
 }
 
-// Version is derived from the dylib's own file name (e.g. LCGridLayout_v4.dylib),
+// Version is derived from the dylib's own file name (e.g. LCGridLayout_4.dylib),
 // so the log always names the build that is actually loaded.
 static NSString *LGLoadedName(void) {
     Dl_info info;
@@ -2343,16 +2343,13 @@ typedef NS_ENUM(NSInteger, LGSheetAction) {
     return NO;
 }
 
-// LiveContainer picks the launch route per app: a multitask window when that app (or
-// the global default) asks for it, a classic restart into the guest otherwise.
-// Mirrors LCAppModel.shouldLaunchInMultitaskMode, so the grid does not silently
-// disable a setting the user turned on.
-// LCUtils reads `selected` / `selectedContainer` and removes them again, so they
-// must be written immediately before the call. NO means the entry point is missing
-// and the caller should fall back to the classic URL launch.
-// YES means a running guest was found: the caller must not start anything. The
-// window is raised with public API only (activating an existing session cannot
-// create a scene), and if that is not possible the user is told instead.
+// Best-effort raise for a guest that is already running. LiveContainer's own
+// runApp already handles this: bringExistingMultitaskWindowIfNeeded restores a
+// separate window, MultitaskDockManager restores a virtual window, and the
+// container-lock branch switches to the LC that owns it. requestSceneSessionActivation
+// is a silent no-op for those scenes, so this method only uses the floating-menu
+// tweak's proven orbit_activate path. YES means the window was raised; NO lets the
+// caller open the native launch URL exactly like the native list does.
 - (BOOL)lgHandleRunningGuest:(LGEntry *)entry {
     NSString *container = entry.container;
     if (container.length == 0) return NO;
@@ -2378,7 +2375,7 @@ typedef NS_ENUM(NSInteger, LGSheetAction) {
     if (!source && !sceneVC) return NO;
     if (!source) source = @"scene";
 
-    LGLog([NSString stringWithFormat:@"Guest already running (detected by %@); refusing to launch again (container=%@)",
+    LGLog([NSString stringWithFormat:@"Guest already running (detected by %@); trying to raise it (container=%@)",
            source, container]);
 
     BOOL raised = NO;
@@ -2412,26 +2409,14 @@ typedef NS_ENUM(NSInteger, LGSheetAction) {
             break;
         }
     }
-    // Raise, attempt 2: activate the existing session through public API. This cannot
-    // create a scene, but UIKit may simply ignore it for a connected one.
     if (!raised) {
-        UISceneSession *session = sceneVC.view.window.windowScene.session;
-        if (session) {
-            @try {
-                [UIApplication.sharedApplication requestSceneSessionActivation:session
-                                                                 userActivity:nil
-                                                                     options:nil
-                                                               errorHandler:nil];
-                raised = YES;
-            } @catch (__unused NSException *e) { raised = NO; }
-        }
+        // No floating-menu window to activate. Stock LC covers both of its
+        // multitask modes inside runApp, so fall through to the native launch URL
+        // instead of treating the tap as handled. The old code blocked here and
+        // showed "正在运行", which made the app impossible to reopen from the grid.
+        LGLog(@"No orbit_activate window; letting the native launch URL raise the guest");
     }
-    if (!raised) {
-        [self showError:[NSString stringWithFormat:
-            @"「%@」正在运行。\n请切换到它的窗口，或先在微珠里关闭它。",
-            entry.name ?: entry.folder]];
-    }
-    return YES;
+    return raised;
 }
 
 // Last-resort fallback when the system refuses openURL. This is the host private
@@ -2468,11 +2453,10 @@ typedef NS_ENUM(NSInteger, LGSheetAction) {
 }
 
 - (void)lgLaunchEntry:(LGEntry *)entry {
-    // Never start a guest that is already running: the new scene makes
-    // AppSceneViewController.setUpAppPresenter resolve an invalid pid and
-    // +[FBSSceneClientIdentity identityForProcessIdentity:] traps (EXC_BREAKPOINT,
-    // 2026-11-13 crash reports). This blocks every launch path alike, which is what
-    // stock LC does too (it reports the container as in use).
+    // The floating-menu tweak can raise its own window immediately. Everything else
+    // (stock LC virtual windows and separate multitask windows) is resolved inside
+    // LCAppModel.runApp, so the tap must continue to the native launch URL. Do not
+    // block here: that is what made a running app impossible to reopen from the grid.
     if ([self lgHandleRunningGuest:entry]) return;
     // Double taps arrive twice; one in-flight launch per second is enough.
     CFTimeInterval now = CFAbsoluteTimeGetCurrent();
