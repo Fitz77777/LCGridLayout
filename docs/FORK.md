@@ -5,6 +5,16 @@ AGPL-3.0 第 5(a) 条要求衍生作品标注修改并给出日期。以下是�
 
 同步上游时不要删除本文件，也不要删掉 `.github/upstream-state.json`。
 
+## 0.0.10 — 取消隐藏恢复锁标、长按显示包名（2026-12-05）
+
+用户反馈：取消隐藏后应用图标仍带锁；并希望在长按菜单看到应用包名。0.0.10 未真机验证。
+
+- `LGEntry` 在隐藏时记录 `LCAppInfo.plist` 的 `isLocked` 到 `LCGridLayout.hideLockState`（键为 `LGCustomizationKey`），同时写入 `isHidden=YES` / `isLocked=YES`，匹配 LC 对隐藏应用自动加锁的行为。
+- 取消隐藏删除 `isHidden`；有记录时按记录恢复锁标，没有记录（旧版隐藏或 LC 原生隐藏）时删除自动锁。成功后删除记录，卸载应用也清理。
+- 旧版 Info.plist 的遗留 `isHidden` 一并清理；写回失败保持原状态并提示。
+- `showActionsForEntry:` 的菜单 message 显示有效包名：优先 `nativeBundleId`（Use LC Bundle ID 下的原始包名），否则 `bundleId`，再退回文件夹名。
+- `VERSION` 0.0.9 → 0.0.10；更新 README、INSTALL、TESTING、DEVELOPING，产物为 `LCGridLayout_0.0.10.dylib`（无 `v`）。
+
 ## 0.0.9 — 右下角按钮开关、底部设置入口与取消隐藏（2026-12-05）
 
 用户要求：设置增加右下角切换按钮的开关，默认关闭；按钮关闭时长按底部房子/计数区域两侧的空白区打开插件设置。另修复隐藏应用只能隐藏、不能取消隐藏。0.0.9 未真机验证。
@@ -15,7 +25,6 @@ AGPL-3.0 第 5(a) 条要求衍生作品标注修改并给出日期。以下是�
 - 新增 `settingsPress`（0.55 秒）挂在 `panel`。`lgSettingsBlankPoint:` 只接受底部两行两侧的空白点：房子/圆点行在 `spaceControl` 中心 64..w-64 之外，计数行在 `footer.titleLabel` 两侧；中间的点选和计数文字保持原操作，空白、cell、搜索框和关闭红叉不再打开设置。
 - 页面控制和 footer 按钮的内部手势通过 `shouldBeRequiredToFailByGestureRecognizer:` 等待 `settingsPress` 失败，配合 `cancelsTouchesInView` 避免抢走翻页/三击解锁。
 - 隐藏/取消隐藏统一走 `setEntry:hidden:`：写/删 `LCAppInfo.plist` 的 `isHidden`，取消隐藏时同时清理旧版 Info.plist 的遗留值；`showActionsForEntry` 按 `entry.hidden` 显示「隐藏」或「取消隐藏」。
-- `showActionsForEntry` 的菜单 message 显示应用有效包名：优先 `LGEntry.nativeBundleId`（Use LC Bundle ID 下的原始包名），否则 `bundleId`，再退回文件夹名；标题仍是显示名称。
 - `exportLog` 的 iPad popover 在按钮隐藏时改用整页作为锚点，避免指向 hidden view。
 - `VERSION` 保持 0.0.9；更新 README、INSTALL、TESTING、DEVELOPING，构建产物仍为无 `v` 前缀的 `LCGridLayout_0.0.9.dylib`。
 

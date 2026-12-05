@@ -1,4 +1,4 @@
-# LCGridLayout 0.0.9 开发说明
+# LCGridLayout 0.0.10 开发说明
 
 当前基于 vaeann `c13f20e` / `v0.0.2-beta02`。历史方案与改动记录见 [FORK.md](FORK.md)。
 
@@ -52,6 +52,7 @@ BUILD VERIFIED 才算构建通过；每次对外发布递增 VERSION，保留已
 - LCGridLayout.compactTop：顶部间距；LCGridLayout.order：文件夹顺序。
 - LCGridLayout.sortMode：plugin（默认，插件拖动顺序）或 native（跟随 LCAppSortType）。只影响渲染顺序，不覆盖 LCGridLayout.spaces / order；切回 plugin 即可恢复。
 - LCGridLayout.showSwitchButton：默认 NO，控制网格页右下角悬浮按钮。原生模式忽略该值并始终显示按钮，作为返回网格/打开设置的入口。
+- LCGridLayout.hideLockState：字典，键为 LGCustomizationKey，值记录隐藏前的 `isLocked`。取消隐藏后按它恢复锁标并删除记录；旧版隐藏没有记录时清除 LC 自动添加的锁。
 - LCGridLayout.iconScale：默认 1，范围 0.75–1.25，滑条中点为 1。
 - LCGridLayout.appearance：0 跟随系统、1 浅色、2 深色，非法值回退系统。
 - LCGridLayout.customizations：按 local/shared、bundle id、folder 组合标识，记录可选 name 和 icon 文件名。绝不能写到 Info.plist 或改变启动 folder/container。
@@ -79,6 +80,14 @@ scripts/test_regressions.py 从源文件提取实际函数及原生 hook，用 m
 
 scripts/test_icon_cache.py 使用真实 Foundation/ImageIO 执行提取的缓存类、文件指纹与绑定/生成方法；UIKit 为替身，所有文件在临时目录。覆盖 PNG 透明像素往返、全新内存/entry 的磁盘命中且不再生成、共享内存、深浅/尺度/版本隔离、损坏回退、换图/恢复/丢图、渲染失败与过期请求、容量及目录边界，不验证设备像素或动画。
 
+## 0.0.10 实现注意事项
+
+- 隐藏时先读取当前 `LCAppInfo.plist` 的 `isLocked`（缺失则用 `LGEntry.locked`），写入 `LCGridLayout.hideLockState[LGCustomizationKey]`，再把 `isHidden`/`isLocked` 都设为 YES，匹配 LC 对隐藏应用自动加锁的行为。
+- 取消隐藏时删除 `isHidden`；若存在记录，按记录恢复 `isLocked`（YES 写回，NO 删除）；没有记录（旧版隐藏或 LC 原生隐藏）则删除 `isLocked`，避免自动锁标残留。成功后删除记录；卸载应用也清理记录。
+- 旧版 Info.plist 若仍有 `isHidden`，取消隐藏时一并移除；不要动其他 Info.plist 字段。写回失败时提示并保持原状态，避免只清理一半。
+- `showActionsForEntry:` 的菜单 message 显示有效包名：优先 `nativeBundleId`（Use LC Bundle ID 下的原始 id），否则 `bundleId`，再退回文件夹名。
+- 真机重点：未加锁/已加锁两种隐藏路径、旧版无记录路径、隐藏后重启再取消隐藏，以及锁标与启动认证是否一致。
+
 ## 0.0.9 实现注意事项
 
 - 悬浮按钮偏好 `LCGridLayout.showSwitchButton` 默认 NO。`lgUpdateTabVisibilityForce:YES` / `applyMode` 统一计算可见性：`onApps && (nativeMode || 偏好)`；不要在别处直接改 hidden，避免离开 App 标签后按钮残留。
@@ -86,7 +95,6 @@ scripts/test_icon_cache.py 使用真实 Foundation/ImageIO 执行提取的缓存
 - 新增 `settingsPress`（0.55 秒，允许 10pt 移动）挂在 `panel` 上，但 `shouldReceiveTouch` 只接受底部两行两侧的空白点：房子/圆点行在 `spaceControl` 中心 64..w-64 之外，计数行在 `footer.titleLabel` 两侧。中间的点选与三击计数保持原操作。
 - 页面控制和 footer 按钮有自己的内部手势；`shouldBeRequiredToFailByGestureRecognizer:` 让它们等待 `settingsPress` 失败，保证快速点击仍能翻页/计数，长按则打开设置。`cancelsTouchesInView` 阻止 footer 的三击计数。
 - 隐藏/取消隐藏统一走 `setEntry:hidden:`：写/删 `LCAppInfo.plist` 的 `isHidden`，并在取消隐藏时清理旧版 Info.plist 的遗留值；长按菜单按 `entry.hidden` 显示「隐藏」或「取消隐藏」。
-- `showActionsForEntry:` 的菜单 message 显示有效包名：优先 `nativeBundleId`（Use LC Bundle ID 下的原始 id），否则 `bundleId`，再退回文件夹名。
 - `exportLog` 的 iPad popover 锚点在按钮隐藏时退回 `self.view`，不能指向 hidden view。
 - 真机重点：房子/计数文字两侧长按是否可靠、中间点选与三击是否不受影响、取消隐藏后重开 LC 是否保持可见、原生模式返回路径，以及开关持久化。
 

@@ -18,6 +18,7 @@ static NSString *const LGNames = @"LCGridLayout.showNames";
 static NSString *const LGNative = @"LCGridLayout.nativeList";
 static NSString *const LGCompactTop = @"LCGridLayout.compactTop";
 static NSString *const LGSwitchButton = @"LCGridLayout.showSwitchButton";
+static NSString *const LGHideLockState = @"LCGridLayout.hideLockState";
 static NSString *const LGSortMode = @"LCGridLayout.sortMode";
 static NSString *const LGSortPlugin = @"plugin";
 static NSString *const LGSortNative = @"native";
@@ -323,6 +324,15 @@ static void LGSaveCustomization(LGEntry *entry, NSDictionary *value) {
     if (value.count) all[LGCustomizationKey(entry)] = value;
     else [all removeObjectForKey:LGCustomizationKey(entry)];
     [NSUserDefaults.standardUserDefaults setObject:all forKey:LGCustomizations];
+}
+// LC auto-locks hidden apps. Remember the pre-hide lock state so unhiding restores
+// what the user had instead of leaving the generated lock badge behind.
+static void LGSetSavedLockState(LGEntry *entry, NSNumber *state) {
+    NSMutableDictionary *all = [[NSUserDefaults.standardUserDefaults dictionaryForKey:LGHideLockState] mutableCopy] ?: [NSMutableDictionary new];
+    NSString *key = LGCustomizationKey(entry);
+    if (state) all[key] = state;
+    else [all removeObjectForKey:key];
+    [NSUserDefaults.standardUserDefaults setObject:all forKey:LGHideLockState];
 }
 // Mirror LiveContainer's LCAppSortManager. The setting only changes the rendered
 // order; the saved plugin arrangement is left untouched so switching back is lossless.
@@ -3138,12 +3148,27 @@ typedef NS_ENUM(NSInteger, LGSheetAction) {
 - (void)setEntry:(LGEntry *)entry hidden:(BOOL)hidden {
     NSURL *metaURL = [entry.url URLByAppendingPathComponent:@"LCAppInfo.plist"];
     NSMutableDictionary *meta = [[NSDictionary dictionaryWithContentsOfURL:metaURL] mutableCopy];
+    NSNumber *savedLock = [[NSUserDefaults.standardUserDefaults dictionaryForKey:LGHideLockState]
+                           objectForKey:LGCustomizationKey(entry)];
     // Creating an empty LCAppInfo.plist for an app that never had one would add
     // metadata LC did not write. Only touch it when hiding or when it already exists.
     if (meta || hidden) {
         if (!meta) meta = [NSMutableDictionary new];
-        if (hidden) meta[@"isHidden"] = @YES;
-        else [meta removeObjectForKey:@"isHidden"];
+        if (hidden) {
+            BOOL wasLocked = meta[@"isLocked"] ? [meta[@"isLocked"] boolValue] : entry.locked;
+            LGSetSavedLockState(entry, @(wasLocked));
+            meta[@"isHidden"] = @YES;
+            // LC locks hidden apps when it loads them; mirror that immediately so the
+            // grid and the host agree while the app is hidden.
+            meta[@"isLocked"] = @YES;
+        } else {
+            [meta removeObjectForKey:@"isHidden"];
+            // Restore the pre-hide lock state. Hidden apps without a saved state were
+            // locked by LC itself, so remove that generated lock instead of keeping
+            // the badge after the user explicitly unhides the app.
+            if (savedLock && savedLock.boolValue) meta[@"isLocked"] = @YES;
+            else [meta removeObjectForKey:@"isLocked"];
+        }
         NSData *data = [NSPropertyListSerialization dataWithPropertyList:meta format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
         if (!data || ![data writeToURL:metaURL atomically:YES]) {
             [self showAlertTitle:(hidden ? @"隐藏失败" : @"取消隐藏失败")
@@ -3151,6 +3176,7 @@ typedef NS_ENUM(NSInteger, LGSheetAction) {
             return;
         }
     }
+    if (!hidden) LGSetSavedLockState(entry, nil);
     // Very old LiveContainer versions kept isHidden in Info.plist before migrating
     // it to LCAppInfo.plist. Clear that legacy copy so LGStateFor stops reporting
     // the app as hidden. LC re-signs the app before launch.
@@ -3228,6 +3254,7 @@ typedef NS_ENUM(NSInteger, LGSheetAction) {
     [[NSUserDefaults standardUserDefaults] setObject:order forKey:LGOrder];
     id customIcon = LGCustomization(entry)[@"icon"];
     LGSaveCustomization(entry, @{});
+    LGSetSavedLockState(entry, nil);
     LGRemoveCustomIcon(customIcon);
     [self refresh];
     [self showAlertTitle:@"已卸载" message:@"应用包已删除。建议完全退出并重新打开 LiveContainer，刷新原生列表。"];
