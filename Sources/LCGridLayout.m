@@ -661,7 +661,7 @@ static NSArray<LGEntry *> *LGReadApps(BOOL includeHidden) {
             entry.bundleId = info[@"CFBundleIdentifier"];
             entry.nativeBundleId = entry.bundleId;
             id originalBundleId = meta[@"LCOrignalBundleIdentifier"];
-            if ([meta[@"doUseLCBundleId"] boolValue] && [originalBundleId isKindOfClass:NSString.class] && originalBundleId.length) {
+            if ([meta[@"doUseLCBundleId"] boolValue] && [originalBundleId isKindOfClass:NSString.class] && [originalBundleId length]) {
                 entry.nativeBundleId = originalBundleId;
             }
             entry.lastLaunched = [meta[@"lastLaunched"] isKindOfClass:NSDate.class] ? meta[@"lastLaunched"] : nil;
